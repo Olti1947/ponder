@@ -106,7 +106,8 @@
         "ponder.openaiCompatible.baseUrl": {
           "type": "string",
           "default": "",
-          "format": "uri",
+          "pattern": "^$|^[hH][tT][tT][pP][sS]?://\\S+$",
+          "patternErrorMessage": "Enter an http:// or https:// URL, e.g. http://localhost:11434/v1. Leave empty if you don't use a custom endpoint.",
           "scope": "machine",
           "markdownDescription": "Base URL for `openaiCompatible`, e.g. `http://localhost:11434/v1` (Ollama) or `https://openrouter.ai/api/v1`."
         }
