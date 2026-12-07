@@ -168,7 +168,7 @@ export function completedBlock({ text, languageId, addedLines, symbolRanges }: B
   if (INDENT_BLOCKS.has(languageId)) {
     // Symbols end on the last body line here, so they can't tell a finished block from one
     // still being typed. Only a dedent can.
-    return indentBlockAdded(lines, lastCode, addedLines);
+    return indentBlocks(lines, lastCode, addedLines).finished;
   }
   if (symbolRanges.some((r) => r.end > r.start && addedLines.has(r.end) && hasBody(lines, r.start, r.end))) return true;
   return braceBlockAdded(lines, brackets, addedLines);
@@ -202,9 +202,23 @@ function braceBlockAdded(lines: string[], brackets: Bracket[], addedLines: Reado
   return false;
 }
 
-function indentBlockAdded(lines: string[], lastCode: string[], addedLines: ReadonlySet<number>): boolean {
+/**
+ * A new indented block at the end of the file (Python): maybe finished, maybe still growing.
+ * Ponder can't tell at a pause, so this leads to an offer rather than a question.
+ */
+export function blockOpenAtEnd({ text, languageId, addedLines }: Omit<BlockInput, 'symbolRanges'>): boolean {
+  if (!INDENT_BLOCKS.has(languageId) || addedLines.size === 0) return false;
+  return indentBlocks(text.split('\n'), scan(text, languageId).lastCode, addedLines).openAtEnd;
+}
+
+function indentBlocks(
+  lines: string[],
+  lastCode: string[],
+  addedLines: ReadonlySet<number>,
+): { finished: boolean; openAtEnd: boolean } {
   const indent = (s: string) => s.length - s.trimStart().length;
   const blank = (s: string) => s.trim() === '';
+  let openAtEnd = false;
 
   for (const header of addedLines) {
     if (lastCode[header] !== ':') continue;
@@ -220,8 +234,10 @@ function indentBlockAdded(lines: string[], lastCode: string[], addedLines: Reado
       lastBody = j;
     }
     // Needs a body whose last line is new, and code after it at the header's level or less.
-    // At the end of the file the learner may still be adding to the block, so it doesn't count.
-    if (dedented && lastBody !== -1 && addedLines.has(lastBody)) return true;
+    // At the end of the file the learner may still be adding to the block: only "open".
+    if (lastBody === -1 || !addedLines.has(lastBody)) continue;
+    if (dedented) return { finished: true, openAtEnd: false };
+    openAtEnd = true;
   }
-  return false;
+  return { finished: false, openAtEnd };
 }

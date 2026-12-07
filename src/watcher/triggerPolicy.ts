@@ -1,5 +1,7 @@
 // When Ponder may consider asking (SPEC §5). Pure: no `vscode` import, so it is unit-testable.
 // changeTracker.ts gathers the inputs and calls `gate`, then (only if that passes) `judgeChange`.
+// Three outcomes: analyze (a clear case), offer (unsure: ask "Ready for a question?" and call
+// the model only if the learner accepts), or skip.
 
 import { Timing } from '../settings';
 
@@ -13,10 +15,13 @@ export type SkipReason =
   | 'typing'
   | 'cooldown'
   | 'no-change'
-  | 'mid-edit'
+  | 'offered-recently'
   | 'too-small';
 
-export type Decision = { analyze: true; detail: string } | { analyze: false; reason: SkipReason; detail: string };
+export type Decision =
+  | { action: 'analyze'; detail: string }
+  | { action: 'offer'; detail: string }
+  | { action: 'skip'; reason: SkipReason; detail: string };
 
 /** Cheap facts about the file and editor, checked before any diffing. */
 export interface GateInput {
@@ -35,13 +40,17 @@ export interface GateInput {
 export interface ChangeInfo {
   changedLines: number;
   completedBlock: boolean;
-  /** Unbalanced brackets, or an error on the line being edited. */
+  /** Unbalanced brackets, or an error on the line being edited. A cheap guess, so it leads to an offer. */
   midEdit: boolean;
+  /** A new block at the end of the file that may still be growing (Python). */
+  openBlockAtEnd: boolean;
 }
 
 /** Shared across files: the cooldown is "one question every N minutes", not per file. */
 export interface PolicyState {
   lastQuestionAt?: number;
+  /** An ignored offer doesn't start the cooldown, but there is at most one offer per cooldown window. */
+  lastOfferAt?: number;
   dismissStreak: number;
 }
 
@@ -67,7 +76,7 @@ export const MAX_LINES = 10_000;
 
 const BACK_OFF_AFTER = 3;
 
-const skip = (reason: SkipReason, detail: string): Decision => ({ analyze: false, reason, detail });
+const skip = (reason: SkipReason, detail: string): Decision => ({ action: 'skip', reason, detail });
 
 /** A skip if Ponder shouldn't look at the change at all, otherwise undefined. */
 export function gate(input: GateInput, state: PolicyState, timing: Timing, now: number): Decision | undefined {
@@ -90,12 +99,28 @@ export function gate(input: GateInput, state: PolicyState, timing: Timing, now: 
   return undefined;
 }
 
-export function judgeChange(change: ChangeInfo, timing: Timing): Decision {
-  if (change.changedLines === 0) return skip('no-change', 'nothing changed since the last analysis');
-  if (change.midEdit) return skip('mid-edit', 'unbalanced brackets or an error where you are typing');
-  if (change.completedBlock) return { analyze: true, detail: `finished a block (${plural(change.changedLines)} changed)` };
-  if (change.changedLines >= timing.minChangedLines) return { analyze: true, detail: `${plural(change.changedLines)} changed` };
-  return skip('too-small', `${change.changedLines} of ${timing.minChangedLines} lines changed`);
+export function judgeChange(change: ChangeInfo, timing: Timing, state: PolicyState, now: number): Decision {
+  const { changedLines } = change;
+  const enough = changedLines >= timing.minChangedLines;
+  const tooSmall = () => skip('too-small', `${changedLines} of ${timing.minChangedLines} lines changed`);
+
+  if (changedLines === 0) return skip('no-change', 'nothing changed since the last analysis');
+  // Brackets don't balance or there's an error where they typed: maybe unfinished, maybe a
+  // quirk of the heuristics. Worth asking only if the change is big enough anyway.
+  if (change.midEdit) {
+    return enough ? offer(state, timing, now, `${plural(changedLines)} changed, but it may be unfinished`) : tooSmall();
+  }
+  if (change.completedBlock) return { action: 'analyze', detail: `finished a block (${plural(changedLines)} changed)` };
+  if (enough) return { action: 'analyze', detail: `${plural(changedLines)} changed` };
+  if (change.openBlockAtEnd) return offer(state, timing, now, 'a new block at the end of the file, maybe unfinished');
+  return tooSmall();
+}
+
+function offer(state: PolicyState, timing: Timing, now: number, detail: string): Decision {
+  if (state.lastOfferAt !== undefined && now - state.lastOfferAt < effectiveCooldownMs(state, timing)) {
+    return skip('offered-recently', 'one offer per cooldown window');
+  }
+  return { action: 'offer', detail };
 }
 
 /** The cooldown, doubled after 3 dismissals in a row (auto back-off). */
@@ -111,6 +136,11 @@ export function cooldownLeftMs(state: PolicyState, timing: Timing, now: number):
 /** A question was shown: the cooldown starts now. */
 export function recordQuestion(state: PolicyState, now: number): PolicyState {
   return { ...state, lastQuestionAt: now };
+}
+
+/** "Ready for a question?" was shown. Accepting it counts as a question (`recordQuestion`). */
+export function recordOffer(state: PolicyState, now: number): PolicyState {
+  return { ...state, lastOfferAt: now };
 }
 
 export function recordDismissal(state: PolicyState): PolicyState {

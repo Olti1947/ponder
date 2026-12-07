@@ -8,6 +8,7 @@ import {
   judgeChange,
   recordAnswer,
   recordDismissal,
+  recordOffer,
   recordQuestion,
 } from '../../src/watcher/triggerPolicy';
 
@@ -38,7 +39,7 @@ describe('gate: whether to look at the change at all', () => {
     ['debugging', { debugging: true }],
     ['typing', { msSinceLastEdit: 7_999 }],
   ])('skips with reason %s', (reason, patch) => {
-    expect(gate({ ...ready, ...patch }, INITIAL_STATE, timing, NOW)).toMatchObject({ analyze: false, reason });
+    expect(gate({ ...ready, ...patch }, INITIAL_STATE, timing, NOW)).toMatchObject({ action: 'skip', reason });
   });
 
   it('allows a non-code language the user listed explicitly', () => {
@@ -60,8 +61,8 @@ describe('cooldown', () => {
   it('blocks until the cooldown has passed, and says how long is left', () => {
     const state = recordQuestion(INITIAL_STATE, NOW);
     const d = gate(ready, state, timing, NOW + 80_000);
-    expect(d).toMatchObject({ analyze: false, reason: 'cooldown' });
-    expect(d && !d.analyze && d.detail).toContain('1m 40s left');
+    expect(d).toMatchObject({ action: 'skip', reason: 'cooldown' });
+    expect(d?.action === 'skip' && d.detail).toContain('1m 40s left');
     expect(gate(ready, state, timing, NOW + 180_000)).toBeUndefined();
   });
 
@@ -101,34 +102,67 @@ describe('back-off after dismissals', () => {
 });
 
 describe('judgeChange: is the change worth a question', () => {
-  const change = { changedLines: 5, completedBlock: false, midEdit: false };
+  const change = { changedLines: 5, completedBlock: false, midEdit: false, openBlockAtEnd: false };
+  const judge = (patch: Partial<typeof change>, t = timing, state = INITIAL_STATE) =>
+    judgeChange({ ...change, ...patch }, t, state, NOW);
 
   it('analyzes at the line threshold', () => {
-    expect(judgeChange(change, timing)).toMatchObject({ analyze: true });
-    expect(judgeChange({ ...change, changedLines: 4 }, timing)).toMatchObject({ analyze: false, reason: 'too-small' });
+    expect(judge({})).toMatchObject({ action: 'analyze' });
+    expect(judge({ changedLines: 4 })).toMatchObject({ action: 'skip', reason: 'too-small' });
   });
 
   it('says how much changed when too small', () => {
-    const d = judgeChange({ ...change, changedLines: 2 }, timing);
-    expect(d.analyze === false && d.detail).toBe('2 of 5 lines changed');
+    const d = judge({ changedLines: 2 });
+    expect(d.action === 'skip' && d.detail).toBe('2 of 5 lines changed');
   });
 
   it('analyzes a small change that completes a block', () => {
-    expect(judgeChange({ ...change, changedLines: 2, completedBlock: true }, timing)).toMatchObject({ analyze: true });
+    expect(judge({ changedLines: 2, completedBlock: true })).toMatchObject({ action: 'analyze' });
   });
 
   it('skips when nothing changed, even if a block looks complete', () => {
-    expect(judgeChange({ changedLines: 0, completedBlock: true, midEdit: false }, timing)).toMatchObject({
-      reason: 'no-change',
-    });
-  });
-
-  it('skips a big change that is still mid-edit', () => {
-    expect(judgeChange({ ...change, changedLines: 40, midEdit: true }, timing)).toMatchObject({ reason: 'mid-edit' });
+    expect(judge({ changedLines: 0, completedBlock: true })).toMatchObject({ reason: 'no-change' });
   });
 
   it('uses the configured threshold', () => {
-    expect(judgeChange({ ...change, changedLines: 3 }, FREQUENCY_PRESETS.high)).toMatchObject({ analyze: true });
-    expect(judgeChange({ ...change, changedLines: 9 }, FREQUENCY_PRESETS.low)).toMatchObject({ analyze: false });
+    expect(judge({ changedLines: 3 }, FREQUENCY_PRESETS.high)).toMatchObject({ action: 'analyze' });
+    expect(judge({ changedLines: 9 }, FREQUENCY_PRESETS.low)).toMatchObject({ action: 'skip' });
+  });
+});
+
+describe('offers: when unsure, ask "Ready for a question?" instead of guessing', () => {
+  const change = { changedLines: 5, completedBlock: false, midEdit: false, openBlockAtEnd: false };
+  const judge = (patch: Partial<typeof change>, state = INITIAL_STATE, now = NOW) =>
+    judgeChange({ ...change, ...patch }, timing, state, now);
+
+  it('offers a big change that looks mid-edit, instead of analyzing it', () => {
+    expect(judge({ changedLines: 40, midEdit: true })).toMatchObject({ action: 'offer' });
+  });
+
+  it('a mid-edit change also needs to be big enough', () => {
+    expect(judge({ changedLines: 2, midEdit: true, completedBlock: true })).toMatchObject({ reason: 'too-small' });
+  });
+
+  it('offers a small block at the end of the file that may be unfinished', () => {
+    expect(judge({ changedLines: 2, openBlockAtEnd: true })).toMatchObject({ action: 'offer' });
+  });
+
+  it('a clear case still analyzes without asking', () => {
+    expect(judge({ changedLines: 2, completedBlock: true, openBlockAtEnd: true })).toMatchObject({ action: 'analyze' });
+    expect(judge({ changedLines: 8, openBlockAtEnd: true })).toMatchObject({ action: 'analyze' });
+  });
+
+  it('makes at most one offer per cooldown window', () => {
+    const offered = recordOffer(INITIAL_STATE, NOW);
+    expect(judge({ midEdit: true }, offered, NOW + 60_000)).toMatchObject({ action: 'skip', reason: 'offered-recently' });
+    expect(judge({ midEdit: true }, offered, NOW + 180_000)).toMatchObject({ action: 'offer' });
+  });
+
+  it('an ignored offer does not start the cooldown', () => {
+    const offered = recordOffer(INITIAL_STATE, NOW);
+    expect(offered.lastQuestionAt).toBeUndefined();
+    expect(gate(ready, offered, timing, NOW + 1_000)).toBeUndefined();
+    // A clear case right after an ignored offer is still analyzed.
+    expect(judge({ changedLines: 6 }, offered, NOW + 1_000)).toMatchObject({ action: 'analyze' });
   });
 });

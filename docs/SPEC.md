@@ -54,7 +54,9 @@ Too many questions = annoying. Too few = useless. Implement a **trigger policy**
 - **Meaningful change threshold:** diff since last analysis must be ≥ `minChangedLines` (default 5) OR a syntactic unit was completed (function/method/class/loop block closed — detect via simple bracket/indentation heuristics or the VS Code document symbol provider).
 - **Cooldown:** at most one question every `cooldownMinutes` (default 3).
 - **Frequency setting:** `low | medium | high` mapping to preset values above.
-- **Don't interrupt when:** the file has syntax errors mid-edit (user is clearly still typing), a debug session is active, or the user dismissed 3 questions in a row (auto back-off, double the cooldown).
+- **Don't interrupt when:** a debug session is active, or the user dismissed 3 questions in a row (auto back-off, double the cooldown). A change made during a debug session or a cooldown is checked once it ends.
+- **When unsure, offer instead of guessing:** if the change might be unfinished (unbalanced brackets, an error on the line just typed, or a new Python block at the end of the file), Ponder doesn't call the model. It shows a quiet, non-modal **"Ready for a question?"** (CodeLens + status bar) and analyzes only if the learner accepts. An ignored offer disappears when typing resumes and doesn't start the cooldown; at most one offer per cooldown window. Accepting counts as a question.
+- **Only hand-written code counts:** pastes, accepted AI completions, reloads from disk and formatter runs (one change inserting 3+ lines, or 10+ lines/edits in one event) reset the baseline instead of counting toward the threshold.
 - **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response.
 
 ## 6. Context sent to the LLM

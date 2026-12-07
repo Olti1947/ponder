@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { completedBlock, isMidEdit } from '../../src/watcher/syntaxHeuristics';
+import { blockOpenAtEnd, completedBlock, isMidEdit } from '../../src/watcher/syntaxHeuristics';
 
 const lines = (...ls: string[]) => ls.join('\n');
 const added = (...ns: number[]) => new Set(ns);
@@ -107,6 +107,17 @@ describe('completedBlock', () => {
       expect(completedBlock({ ...py, text: lines('for x in xs:', '    t += x', '    '), addedLines: added(0, 1, 2) })).toBe(
         false,
       );
+    });
+
+    it('a block at the end of the file is reported as possibly unfinished, so Ponder can offer', () => {
+      const text = lines('x = 1', 'def add(a, b):', '    return a + b');
+      expect(blockOpenAtEnd({ ...py, text, addedLines: added(1, 2) })).toBe(true);
+      expect(blockOpenAtEnd({ ...py, text: lines('def f(x):', ''), addedLines: added(0) })).toBe(false);
+      expect(blockOpenAtEnd({ ...py, text: lines('def f(x):', '    return x', 'f(1)'), addedLines: added(0, 1) })).toBe(
+        false,
+      );
+      expect(blockOpenAtEnd({ ...py, text, addedLines: added(0) })).toBe(false);
+      expect(blockOpenAtEnd({ ...base, text: lines('function f() {', '  return 1;'), addedLines: added(0, 1) })).toBe(false);
     });
 
     it('a nested block ends when the code dedents', () => {
