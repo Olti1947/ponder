@@ -1,0 +1,131 @@
+{
+  "name": "ponder",
+  "displayName": "Ponder",
+  "description": "A tutor that asks you questions about the code you write. It never writes your code.",
+  "version": "0.0.1",
+  "publisher": "ponder",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.100.0",
+    "node": ">=22.12.0"
+  },
+  "categories": [
+    "Education",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ponder.toggle",
+        "title": "Toggle",
+        "category": "Ponder"
+      },
+      {
+        "command": "ponder.switchProvider",
+        "title": "Switch provider",
+        "category": "Ponder"
+      },
+      {
+        "command": "ponder.setApiKey",
+        "title": "Set API key",
+        "category": "Ponder"
+      },
+      {
+        "command": "ponder.clearApiKey",
+        "title": "Clear API key",
+        "category": "Ponder"
+      }
+    ],
+    "configuration": {
+      "title": "Ponder",
+      "properties": {
+        "ponder.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let Ponder ask questions about the code you write."
+        },
+        "ponder.frequency": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "enumDescriptions": [
+            "Rarely. Only after bigger changes.",
+            "Roughly 3–8 questions in a 30-minute session.",
+            "More often, after smaller changes."
+          ],
+          "default": "medium",
+          "description": "How often Ponder asks questions."
+        },
+        "ponder.provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "copilot",
+            "anthropic",
+            "openai",
+            "gemini",
+            "deepseek",
+            "openaiCompatible"
+          ],
+          "enumDescriptions": [
+            "GitHub Copilot if available, otherwise the first provider with a saved key (Anthropic, OpenAI, Gemini, DeepSeek), then your custom endpoint.",
+            "GitHub Copilot's models through VS Code. No API key needed (Copilot Free works).",
+            "Claude, with your own Anthropic API key.",
+            "OpenAI, with your own API key.",
+            "Google Gemini, with your own API key (free tier available).",
+            "DeepSeek, with your own API key. DeepSeek's privacy policy says data is stored on servers in China.",
+            "Any OpenAI-compatible endpoint (Ollama, LM Studio, OpenRouter, Groq…). Set ponder.openaiCompatible.baseUrl."
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "markdownDescription": "Which language model Ponder uses. Switch with **Ponder: Switch provider**; add keys with **Ponder: Set API key** (stored in your OS keychain, never in settings). User settings only: a repository's workspace settings can't change where your code is sent."
+        },
+        "ponder.models": {
+          "type": "object",
+          "default": {},
+          "scope": "machine",
+          "markdownDescription": "Model ID per provider, so switching providers also switches the model. Leave a provider out to use its default.",
+          "properties": {
+            "copilot": { "type": "string", "description": "Copilot model family, e.g. gpt-4.1." },
+            "anthropic": { "type": "string", "description": "Anthropic model ID." },
+            "openai": { "type": "string", "description": "OpenAI model ID, e.g. gpt-4.1-mini." },
+            "gemini": { "type": "string", "description": "Gemini model ID." },
+            "deepseek": { "type": "string", "description": "DeepSeek model ID, e.g. deepseek-chat." },
+            "openaiCompatible": { "type": "string", "description": "Model name on your endpoint, e.g. llama3.1 for Ollama." }
+          },
+          "additionalProperties": false
+        },
+        "ponder.openaiCompatible.baseUrl": {
+          "type": "string",
+          "default": "",
+          "format": "uri",
+          "scope": "machine",
+          "markdownDescription": "Base URL for `openaiCompatible`, e.g. `http://localhost:11434/v1` (Ollama) or `https://openrouter.ai/api/v1`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",
+    "watch": "npm run build -- --watch",
+    "typecheck": "tsc --noEmit",
+    "pretest": "node -e \"const [a,b]=process.versions.node.split('.').map(Number);if(a<22||(a===22&&b<12)){console.error('Ponder needs Node 22.12+ (you have '+process.version+'). Run: nvm use');process.exit(1)}\"",
+    "test": "vitest run",
+    "vscode:prepublish": "npm run typecheck && npm run build -- --minify"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/vscode": "~1.100.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

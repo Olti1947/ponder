@@ -1,0 +1,246 @@
+# Project Spec: "Ponder" — a proactive AI tutor that asks you questions while you code
+
+## 1. Summary
+
+Build a **VS Code extension** (TypeScript) that watches the code a learner is writing **by hand** and, at natural pauses, proactively asks them short questions about their own code and offers gentle suggestions — like a senior developer sitting next to them doing pair programming.
+
+The core rule: **the tool never writes the user's code for them.** It asks, hints, and points out — the learner does the typing. The goal is understanding, not output.
+
+Existing tools (Copilot, Cursor, Claude Code) either generate code or answer only when asked. Ponder is the reverse: the human writes, the AI *interrupts thoughtfully* with questions.
+
+## 2. Target users
+
+- CS students and self-taught learners who want to actually understand what they write.
+- Developers learning a new language or framework (e.g. a Java dev learning Rust).
+- Instructors who want students to use AI without it doing the work.
+
+## 3. Core user experience
+
+1. User opens a project and enables Ponder (status bar toggle: `🦉 Ponder: On`).
+2. User writes code normally.
+3. When the user **pauses** (stops typing for N seconds) after a **meaningful change** (e.g. finished a function, loop, or ~10+ changed lines), Ponder analyzes the recent change in context.
+4. If it has something worthwhile to say, it shows **one** short question or suggestion, anchored to the relevant line(s):
+   - *"What happens in this loop if `items` is empty?"*
+   - *"You compare strings with `==` on line 14 — what does `==` compare for objects in Java?"*
+   - *"This function now does parsing and saving. Would you split it? Why or why not?"*
+5. The user can:
+   - **Answer** in a reply box → Ponder evaluates the answer and responds (confirms, corrects, or asks a follow-up — Socratic style, max 2–3 turns).
+   - **Ask for a hint** → progressively stronger hints (hint 1: nudge, hint 2: concept name, hint 3: point at exact issue). Never a full code solution unless the user explicitly unlocks "show me" in settings.
+   - **Dismiss** ("not now") or **mute** that type of question ("stop asking about naming").
+6. If Ponder has nothing valuable to say, it **stays silent**. Silence is a feature.
+
+## 4. Question types (the "question engine")
+
+Each question is tagged with a category so users can tune them:
+
+| Category | Example |
+|---|---|
+| **Prediction** | "What will this print if `n = 0`?" |
+| **Edge cases** | "What if the input list has one element?" |
+| **Bug spotting** | "Look at the loop bound on line 22 — is it off by one?" (as a question, not a fix) |
+| **Concept check** | "Why did you choose a `HashMap` here instead of a `List`?" |
+| **Complexity** | "What's the time complexity of this nested loop?" |
+| **Design / readability** | "Is this variable name clear to someone else?" |
+| **Language idioms** | "Is there a more idiomatic way to do this in Python?" |
+| **Security** | "Where does this SQL string's input come from?" |
+
+Priority order when multiple apply: likely bug > edge case > concept check > complexity > design > style.
+
+## 5. Interruption / timing logic (critical — this makes or breaks the product)
+
+Too many questions = annoying. Too few = useless. Implement a **trigger policy**:
+
+- **Debounce:** only consider triggering after `pauseSeconds` (default 8s) with no typing.
+- **Meaningful change threshold:** diff since last analysis must be ≥ `minChangedLines` (default 5) OR a syntactic unit was completed (function/method/class/loop block closed — detect via simple bracket/indentation heuristics or the VS Code document symbol provider).
+- **Cooldown:** at most one question every `cooldownMinutes` (default 3).
+- **Frequency setting:** `low | medium | high` mapping to preset values above.
+- **Don't interrupt when:** the file has syntax errors mid-edit (user is clearly still typing), a debug session is active, or the user dismissed 3 questions in a row (auto back-off, double the cooldown).
+- **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response.
+
+## 6. Context sent to the LLM
+
+For each analysis call, build a compact context:
+
+- The current file (or a window of ~150 lines around the change if the file is large).
+- The **diff** of what changed since the last analysis (most important signal).
+- Language ID and file path.
+- Session memory: the last ~5 questions asked and the user's answers (to avoid repeats and build on misunderstandings).
+- Learner profile (see §8): skill level, topics they struggle with, muted categories.
+- Optional: user's stated goal for the session ("I'm learning recursion").
+
+Never send files matching `.gitignore` / a user-configurable exclude list (e.g. `.env`).
+
+## 7. LLM integration
+
+- **Default: GitHub Copilot via the VS Code Language Model API (`vscode.lm`)**, so learners need no API key (Copilot Free works; students get Copilot Pro free via GitHub Education). Watch the free-tier request quota: keep `ask:false` calls rare via the trigger policy.
+- **Alternatives, with the user's own API key:** Anthropic (Claude), OpenAI, Google Gemini, DeepSeek, or any **OpenAI-compatible endpoint** (`ponder.openaiCompatible.baseUrl`: Ollama, LM Studio, OpenRouter, Groq…; key optional). One key per vendor, stored with VS Code `SecretStorage` (never in settings JSON).
+- `ponder.provider`: `auto` | `copilot` | `anthropic` | `openai` | `gemini` | `deepseek` | `openaiCompatible`. `auto` = Copilot if available, else the first vendor with a stored key (Anthropic → OpenAI → Gemini → DeepSeek), else the custom endpoint if its base URL is set.
+- Always tell the user where their code is sent (status bar tooltip, key prompt, provider picker).
+- `ponder.provider`, `ponder.models` and `ponder.openaiCompatible.baseUrl` are **user settings only** (`"scope": "machine"`), so a cloned repository's `.vscode/settings.json` can never redirect the learner's code or API key.
+- Abstract behind a `LLMProvider` interface. Adapters: `copilotProvider` (`vscode.lm`), `anthropicProvider` (`@anthropic-ai/sdk`), `openaiCompatibleProvider` (plain `fetch`; serves OpenAI, Gemini's OpenAI-compatible endpoint, DeepSeek and custom endpoints).
+- Not every vendor enforces JSON schemas strictly, so **validate every response against the schema ourselves**; treat invalid output as `{"ask": false}`.
+- Use **structured output** (tool use / JSON schema). Response schema:
+
+```json
+{
+  "ask": true,
+  "category": "edge_case",
+  "question": "What happens in this loop if `items` is empty?",
+  "anchor": { "startLine": 12, "endLine": 15 },
+  "severity": "info | warning",
+  "hints": [
+    "Think about what `items[0]` means.",
+    "Look up what happens when indexing an empty array.",
+    "Line 13 reads items[0] before checking length."
+  ],
+  "concept": "bounds checking"
+}
+```
+
+- A second prompt type **evaluates the user's answer**: input = question + code + user answer; output = `{ correct: "yes|partly|no", feedback, followUp? }`.
+- System prompt must enforce: Socratic tone, one question at a time, concise (≤ 2 sentences), **never output corrected code**, prefer silence over trivial questions, adapt to skill level, be encouraging but honest.
+- Use prompt caching for the system prompt + file context to reduce cost. Use a smaller/faster model for the "should I ask?" decision and a stronger one for answer evaluation if useful.
+
+## 8. Learner profile & progress
+
+Stored locally (VS Code `globalState` or a JSON file in the extension's storage dir):
+
+- Self-declared level: beginner / intermediate / advanced (set on first run).
+- Per-concept stats: times asked, answered correctly, partly, wrong.
+- Muted categories.
+- **Session summary** command (`Ponder: Summarize session`): shows what concepts came up, what the user got right, and 2–3 things to review. Exportable as Markdown.
+
+## 9. UI components (VS Code)
+
+- **Status bar item:** on/off toggle, frequency, and a small indicator when a question is waiting.
+- **Inline indicator:** a gutter icon / CodeLens ("🦉 Ponder has a question") on the anchored line — non-blocking, never steals focus.
+- **Side panel (Webview, React):** shows the current question, answer box, hint button, conversation thread, and session history.
+- **Hover:** hovering the gutter icon previews the question.
+- **Commands:**
+  - `Ponder: Toggle`
+  - `Ponder: Ask me about this selection` (manual trigger)
+  - `Ponder: Set session goal`
+  - `Ponder: Summarize session`
+  - `Ponder: Switch provider` (quick pick with each provider's status; finishes missing setup)
+  - `Ponder: Set API key` / `Ponder: Clear API key` (one key per vendor; confirms before replacing)
+  - `Ponder: Reset profile`
+
+## 10. Settings
+
+```
+ponder.enabled: boolean (default true)
+ponder.frequency: "low" | "medium" | "high" (default "medium")
+ponder.pauseSeconds: number (default 8)
+ponder.minChangedLines: number (default 5)
+ponder.cooldownMinutes: number (default 3)
+ponder.mutedCategories: string[]
+ponder.allowFullSolutions: boolean (default false)
+ponder.excludeGlobs: string[] (default [".env*", "**/secrets/**"])
+ponder.provider: "auto" | "copilot" | "anthropic" | "openai" | "gemini" | "deepseek" | "openaiCompatible" (default "auto")
+ponder.models: { [provider]: string } (model per provider; missing = provider default)
+ponder.openaiCompatible.baseUrl: string
+// provider, models and baseUrl: user settings only ("scope": "machine"), see §7
+ponder.languages: string[] (empty = all)
+```
+
+## 10b. Settings page (webview)
+
+A visual settings page (`Ponder: Open Settings`, also opened from the status bar) that reads and writes the settings above. No JSON editing needed.
+
+- **Presets:** Gentle / Balanced / Challenge me — set all options at once.
+- **Frequency:** main "how often" slider plus advanced sliders for pause length and minimum gap; show a live estimate ("≈ 4–6 questions / 30 min").
+- **Question types**, grouped into user-facing categories, each with an on/off toggle, sub-type chips, and drag-to-reorder priority:
+  - **Depth** — concepts, predict output, complexity
+  - **Bugs** — bug spotting, edge cases, security
+  - **Advice** — design, idioms, naming
+  - **Performance**, **Testing**, **Style** (off by default)
+- **Depth level:** Use / Reason / Internals, with an "Auto" toggle that goes deeper as answers improve.
+- **Framework deep-dive:** toggle, detected frameworks as chips, focus topics.
+- **Hints:** allow full solution after hint 3 (off by default). **Session goal** text field. **Pip mascot:** Animated / Static / Off.
+
+## 10c. Framework deep-dive mode
+
+Checks whether the user understands the concepts a framework hides, not just whether the code is correct.
+
+1. **Detect** frameworks from `package.json`, `pom.xml`, `build.gradle`, `requirements.txt` and imports.
+2. **Concept maps:** one JSON file per framework (`concepts/react.json`, `concepts/spring-boot.json`, …) mapping code patterns (e.g. `useEffect(`, `@Transactional`) to concepts, with example questions at three depths: Use / Reason / Internals.
+3. **Probe:** when a changed region matches a pattern, include the concept and depth level in the LLM context; the question gets category `depth` and a `framework` + `concept` tag.
+4. **Track** per-framework concept mastery in the learner profile; show it in the session summary.
+
+Launch frameworks: React, Next.js, Spring Boot, Express, Django, React Native. Build after the MVP (Phase 2).
+
+## 11. Architecture
+
+```
+src/
+  extension.ts            // activate/deactivate, register commands
+  watcher/
+    changeTracker.ts      // listens to onDidChangeTextDocument, keeps diffs per file
+    triggerPolicy.ts      // debounce, thresholds, cooldown, back-off
+    syntaxHeuristics.ts   // detects completed blocks / syntax-error state
+  context/
+    contextBuilder.ts     // builds the LLM payload (file window, diff, memory, profile)
+    exclusions.ts
+  llm/
+    provider.ts           // LLMProvider interface
+    anthropicProvider.ts
+    prompts.ts            // system prompts + schemas
+  tutor/
+    questionEngine.ts     // decide → ask → store
+    answerEvaluator.ts
+    hintLadder.ts
+  profile/
+    learnerProfile.ts
+    sessionStore.ts
+  ui/
+    statusBar.ts
+    decorations.ts        // gutter icons, CodeLens
+    panel/                // React webview
+test/
+```
+
+Flow: `changeTracker` → `triggerPolicy` (should we even call?) → `contextBuilder` → `questionEngine` (LLM call) → if `ask: true` → `decorations` + `panel` → user answer → `answerEvaluator` → `learnerProfile` update.
+
+## 12. Tech stack
+
+- TypeScript, VS Code Extension API
+- React for the webview panel (bundled with esbuild or Vite)
+- `@anthropic-ai/sdk`; plain `fetch` for OpenAI-compatible vendors (no other LLM SDKs); `vscode.lm` for Copilot
+- `diff` npm package for line diffs
+- Vitest/Mocha for unit tests; `@vscode/test-electron` for integration tests
+
+## 13. MVP scope (build this first)
+
+1. Extension scaffold, API key command, status bar toggle.
+2. Change tracking + trigger policy (debounce, threshold, cooldown).
+3. Single LLM call with structured output returning ask/no-ask + question.
+4. Show question as gutter icon + side panel.
+5. Answer box + answer evaluation + hint ladder.
+6. Basic settings (frequency, muted categories).
+
+**Not in MVP:** learner profile analytics, session summary, web version, instructor features.
+
+**Changed during step 1:** multiple providers were moved *into* the MVP. GitHub Copilot is the default so learners need no API key; Anthropic, OpenAI, Gemini, DeepSeek and OpenAI-compatible endpoints work with the learner's own key (see §7).
+
+## 14. Later ideas
+
+- **Web version:** browser-based editor (Monaco) with the same engine, for classrooms.
+- **Instructor mode:** teachers define topics/questions to emphasize; aggregate (anonymized) reports of common misconceptions.
+- **Spaced repetition:** re-ask concepts the user got wrong in later sessions.
+- **Run-and-predict:** ask the user to predict output, then actually run the code and compare.
+- JetBrains plugin.
+
+## 15. Success criteria
+
+- In a 30-minute session, a user gets roughly 3–8 questions at medium frequency — not more.
+- ≥ 70% of questions are rated useful (add 👍/👎 on each question and log locally).
+- The model never outputs a full code fix unless `allowFullSolutions` is on.
+- No noticeable editor lag (all analysis async; no blocking the UI thread).
+
+## 16. Instructions for Claude Code
+
+- Start by scaffolding the extension and implementing the MVP in the order in §13.
+- Write unit tests for `triggerPolicy` and `contextBuilder` early — they are pure logic and the most important to get right.
+- Keep prompts in `prompts.ts` so they are easy to iterate on.
+- Ask me before adding dependencies beyond those listed in §12.
+- After each MVP step, tell me how to run and test it (`F5` Extension Development Host).

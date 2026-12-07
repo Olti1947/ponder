@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ponder — an AI tutor that asks you questions while you code</title>
+<style>
+@page { size: A4; margin: 0; }
+:root{
+  --ink:#1b1d22; --muted:#5d6370; --line:#e4e0d8; --paper:#fbfaf7;
+  --accent:#d9822b; --accent-soft:#fbead6; --teal:#2f7d74; --teal-soft:#dcefec;
+  --red:#c2493d; --ed-bg:#1e1f24; --ed-gutter:#17181c; --ed-line:#2a2c33;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#fff}
+body{font-family:Inter,"DejaVu Sans",sans-serif;color:var(--ink);font-size:10.5pt;line-height:1.5;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:210mm;height:297mm;padding:18mm 18mm 16mm;position:relative;overflow:hidden;page-break-after:always;background:var(--paper)}
+.page:last-child{page-break-after:auto}
+.footer{position:absolute;bottom:9mm;left:18mm;right:18mm;display:flex;justify-content:space-between;font-size:8pt;color:var(--muted);border-top:1px solid var(--line);padding-top:3mm}
+.eyebrow{font-size:8.5pt;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:2mm}
+h1{font-family:"Inter Display",Inter,sans-serif;font-size:40pt;line-height:1.02;letter-spacing:-.02em;font-weight:800}
+h2{font-family:"Inter Display",Inter,sans-serif;font-size:22pt;line-height:1.1;letter-spacing:-.01em;font-weight:750;margin-bottom:4mm}
+h3{font-size:11.5pt;font-weight:700;margin-bottom:1.5mm}
+p{margin-bottom:3mm}
+.lead{font-size:12.5pt;color:#363a43;line-height:1.5}
+.muted{color:var(--muted)}
+code,.mono{font-family:"DejaVu Sans Mono",monospace;font-size:.92em}
+.pill{display:inline-block;font-size:7.5pt;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.6mm 2.2mm;border-radius:10mm}
+.pill.o{background:var(--accent-soft);color:#9a5410}
+.pill.t{background:var(--teal-soft);color:#1f5c55}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:6mm}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5mm}
+.card{background:#fff;border:1px solid var(--line);border-radius:3mm;padding:5mm}
+.caption{font-size:8.5pt;color:var(--muted);margin-top:2.5mm}
+.num{display:inline-flex;align-items:center;justify-content:center;width:6mm;height:6mm;border-radius:50%;background:var(--ink);color:#fff;font-size:8pt;font-weight:700;margin-right:2mm;flex:none}
+
+/* ---------- editor mockup ---------- */
+.win{border-radius:3mm;overflow:hidden;background:var(--ed-bg);box-shadow:0 2mm 6mm rgba(20,20,30,.18);color:#d6d8de;font-size:8.6pt}
+.titlebar{height:7mm;background:#141519;display:flex;align-items:center;padding:0 3mm;gap:1.6mm}
+.dot{width:2.4mm;height:2.4mm;border-radius:50%}
+.tab{margin-left:4mm;background:var(--ed-bg);color:#e7e8ec;font-size:7.8pt;padding:1.3mm 3mm;border-radius:1.5mm 1.5mm 0 0;align-self:flex-end}
+.tabdim{color:#7d8290;font-size:7.8pt;padding:1.3mm 3mm;align-self:flex-end}
+.body{display:flex}
+.code{flex:1;padding:2.5mm 0;font-family:"DejaVu Sans Mono",monospace;font-size:8.3pt;line-height:1.75}
+.ln{display:block;white-space:pre;position:relative}
+.ln .g{display:inline-block;width:11mm;text-align:right;padding-right:3mm;color:#565b67;flex:none;position:relative}
+.ln.hl{background:rgba(217,130,43,.13)}
+.ln.hl .g{color:#e9a55c}
+.owl{position:absolute;left:.6mm;top:50%;transform:translateY(-50%);width:3.6mm;height:3.6mm;border-radius:50%;background:var(--accent);color:#fff;font-size:6pt;display:flex;align-items:center;justify-content:center;font-family:Inter,sans-serif;font-weight:800}
+.squig{text-decoration:underline wavy #e9a55c;text-underline-offset:1mm}
+.k{color:#c792ea}.s{color:#c3e88d}.f{color:#82aaff}.t{color:#ffcb6b}.c{color:#6b7180;font-style:italic}.n{color:#f78c6c}
+.lens{font-family:Inter,sans-serif;font-size:7.4pt;color:#e9a55c;padding-left:11mm;line-height:1.6}
+.statusbar{height:6mm;background:#2d5f59;display:flex;align-items:center;justify-content:space-between;padding:0 3mm;font-size:7.4pt;color:#eaf4f2}
+.statusbar b{background:var(--accent);color:#fff;padding:.4mm 2mm;border-radius:1mm;font-weight:700}
+
+/* popup bubble */
+.bubble{position:absolute;background:#fff;color:var(--ink);border-radius:2.5mm;padding:3.5mm 4mm;box-shadow:0 2mm 7mm rgba(0,0,0,.35);font-size:8.8pt;line-height:1.45;font-family:Inter,sans-serif;border-top:1mm solid var(--accent)}
+.bubble .hd{display:flex;align-items:center;gap:2mm;margin-bottom:1.5mm;font-size:7.6pt;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.btns{display:flex;gap:1.8mm;margin-top:2.6mm}
+.btn{font-size:7.6pt;padding:1mm 2.6mm;border-radius:1.4mm;border:1px solid var(--line);color:var(--ink);background:#f6f4ef;font-weight:600}
+.btn.p{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* side panel */
+.panel{width:68mm;background:#23252b;border-left:1px solid #33363e;padding:3mm;font-family:Inter,sans-serif;font-size:8.2pt;display:flex;flex-direction:column;gap:2.2mm}
+.panel .ph{font-size:7.5pt;font-weight:700;letter-spacing:.1em;color:#9aa0ad;text-transform:uppercase;display:flex;justify-content:space-between}
+.msg{border-radius:2mm;padding:2.2mm 2.8mm;line-height:1.42}
+.msg.ai{background:#2f3139;color:#e8e9ed;border-left:.8mm solid var(--accent)}
+.msg.me{background:#2d5f59;color:#eef7f5;align-self:flex-end;max-width:85%}
+.msg.ok{background:#25402f;color:#dff3e4;border-left:.8mm solid #5cc27a}
+.msg.hint{background:#3a3326;color:#f3e2c4;border-left:.8mm dashed var(--accent)}
+.msg small{display:block;font-size:6.8pt;opacity:.7;margin-bottom:.6mm;text-transform:uppercase;letter-spacing:.07em;font-weight:700}
+.input{margin-top:auto;border:1px solid #3c3f48;border-radius:1.6mm;padding:1.8mm 2.4mm;color:#7d8290;font-size:7.8pt;display:flex;justify-content:space-between}
+
+/* flow */
+.flow{display:flex;align-items:stretch;gap:0}
+.step{flex:1;background:#fff;border:1px solid var(--line);border-radius:2.5mm;padding:3.5mm;font-size:8.8pt;position:relative}
+.step h4{font-size:9.5pt;margin-bottom:1mm}
+.arrow{width:6mm;display:flex;align-items:center;justify-content:center;color:var(--accent);font-weight:800;font-size:13pt}
+
+table{border-collapse:collapse;width:100%;font-size:9pt}
+th{text-align:left;font-size:7.8pt;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);padding:2mm 2.5mm;border-bottom:1.5px solid var(--ink)}
+td{padding:1.8mm 2.5mm;border-bottom:1px solid var(--line);vertical-align:top}
+.yes{color:var(--teal);font-weight:700}.no{color:#a7a29a}
+
+/* settings mockup */
+.set{background:#1f2026;color:#d6d8de;font-family:Inter,sans-serif;font-size:8.2pt}
+.set .sec{border-top:1px solid #30333b;padding:3.2mm 5mm}
+.set .sh{font-size:7.2pt;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9aa0ad;margin-bottom:2mm;display:flex;justify-content:space-between}
+.set .sub{color:#8d93a0;font-size:7.4pt}
+.tg{width:7.5mm;height:4.2mm;border-radius:3mm;background:#3a3d46;position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:.6mm;left:.6mm;width:3mm;height:3mm;border-radius:50%;background:#8d93a0}
+.tg.on{background:var(--accent)} .tg.on::after{left:3.9mm;background:#fff}
+.seg{display:flex;background:#2a2c33;border-radius:1.6mm;padding:.6mm;gap:.6mm}
+.seg span{flex:1;text-align:center;padding:1.2mm 0;border-radius:1.2mm;color:#9aa0ad;font-weight:600;font-size:7.6pt}
+.seg span.on{background:#3d4049;color:#fff}
+.cat{background:#272930;border:1px solid #33363e;border-radius:2mm;padding:2.6mm 3mm}
+.cat.on{border-color:var(--accent);background:#2b2620}
+.chip{display:inline-block;font-size:7pt;padding:.5mm 2mm;border-radius:3mm;background:#30333b;color:#c6cad3;margin:.6mm .8mm 0 0}
+.chip.on{background:#4a3520;color:#f3c58e}
+.slider{height:1.4mm;background:#3a3d46;border-radius:1mm;position:relative;margin:3mm 0 1.5mm}
+.slider .fill{position:absolute;left:0;top:0;bottom:0;border-radius:1mm;background:var(--accent)}
+.slider .knob{position:absolute;top:50%;width:4mm;height:4mm;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 .5mm 1.5mm rgba(0,0,0,.4)}
+.callout{position:absolute;display:flex;align-items:center;justify-content:center;width:6mm;height:6mm;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;font-size:8pt;box-shadow:0 0 0 1.2mm rgba(217,130,43,.25)}
+.bar{height:1.6mm;border-radius:1mm;background:#e9e6df;overflow:hidden}.bar i{display:block;height:100%;background:var(--teal)}
+</style>
+</head>
+<body>
+
+<!-- ============ PAGE 1: COVER ============ -->
+<section class="page" style="background:var(--ink);color:#fff;padding:22mm 20mm">
+  <div style="display:flex;align-items:center;gap:3mm;margin-bottom:26mm">
+    <div style="width:13mm;height:14mm"><svg class="" viewBox="0 0 200 220" width="38.0" height="41.8" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  
+</svg></div>
+    <div style="font-weight:700;letter-spacing:.04em">Ponder</div>
+    <div style="margin-left:auto;font-size:8.5pt;color:#9aa0ad">Product concept &amp; build plan · November 2026</div>
+  </div>
+  <div class="eyebrow" style="color:#f0a95c">A VS Code extension for learners</div>
+  <h1 style="color:#fff;max-width:160mm">You write the code.<br>The AI asks the questions.</h1>
+  <p class="lead" style="color:#c6cad3;max-width:150mm;margin-top:7mm">Ponder watches the code you write by hand. When you pause, it asks one short, well-timed question about what you just wrote, the way a senior developer would during pair programming. It doesn't write the code for you.</p>
+
+  <!-- hero mockup -->
+  <div style="position:relative;margin-top:14mm">
+    <div class="win" style="width:150mm">
+      <div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="tab">search.py</span></div>
+      <div class="body"><div class="code">
+        <div class="ln"><span class="g">1</span><span class="k">def</span> <span class="f">binary_search</span>(arr, target):</div>
+        <div class="ln"><span class="g">2</span>    lo, hi = <span class="n">0</span>, <span class="f">len</span>(arr)</div>
+        <div class="ln hl"><span class="g"><span class="owl">?</span>3</span>    <span class="k">while</span> <span class="squig">lo &lt;= hi</span>:</div>
+        <div class="ln"><span class="g">4</span>        mid = (lo + hi) // <span class="n">2</span></div>
+        <div class="ln"><span class="g">5</span>        <span class="k">if</span> arr[mid] == target: <span class="k">return</span> mid</div>
+        <div class="ln"><span class="g">6</span>        <span class="k">elif</span> arr[mid] &lt; target: lo = mid + <span class="n">1</span></div>
+        <div class="ln"><span class="g">7</span>        <span class="k">else</span>: hi = mid - <span class="n">1</span></div>
+        <div class="ln"><span class="g">8</span>    <span class="k">return</span> -<span class="n">1</span></div>
+      </div></div>
+      <div class="statusbar"><span>Python · Ln 8, Col 14</span><b>🦉 Ponder · 1 question</b></div>
+    </div>
+    <div style="position:absolute;left:150mm;top:-16mm"><svg class="" viewBox="0 0 200 220" width="72.0" height="79.2" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(-8 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M156 120 Q188 100 184 70 Q166 90 146 116 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="qbubble"><circle cx="172" cy="34" r="24" fill="#fff" stroke="#d9822b" stroke-width="3"/><circle cx="150" cy="56" r="5" fill="#fff" stroke="#d9822b" stroke-width="2.5"/>
+<text x="172" y="44" font-family="Inter,sans-serif" font-weight="800" font-size="30" text-anchor="middle" fill="#d9822b">?</text></g>
+</svg></div>
+    <div class="bubble" style="left:92mm;top:18mm;width:76mm">
+      <div class="hd"><span class="pill o">Edge case</span> line 3</div>
+      With <code>hi = len(arr)</code> and <code>lo &lt;= hi</code>, what index could <code>mid</code> reach on the last step? Is that index in the array?
+      <div class="btns"><span class="btn p">Answer</span><span class="btn">Hint</span><span class="btn">Not now</span></div>
+    </div>
+  </div>
+
+  <div style="position:absolute;bottom:20mm;left:20mm;right:20mm;display:grid;grid-template-columns:repeat(3,1fr);gap:6mm;font-size:9pt;color:#c6cad3">
+    <div><div style="color:#fff;font-weight:700;margin-bottom:1mm">It asks first</div>Ponder starts the conversation. You don't have to ask it anything.</div>
+    <div><div style="color:#fff;font-weight:700;margin-bottom:1mm">No code generation</div>You get questions and hints that build up gradually. It never hands you a solution.</div>
+    <div><div style="color:#fff;font-weight:700;margin-bottom:1mm">Stays quiet by default</div>It only interrupts when it has something worth asking.</div>
+  </div>
+</section>
+
+<!-- ============ PAGE 2: PROBLEM & IDEA ============ -->
+<section class="page">
+  <div class="eyebrow">01 · The problem</div>
+  <h2>AI tools make code quickly. They don't help you understand it.</h2>
+  <p class="lead" style="max-width:170mm;font-size:11pt">Learners now have tools that can write a whole function from a comment. That speeds up the work but skips the learning. The struggle with a loop bound or a null check is how you build intuition. Tools that only answer when you ask don't help either, because you can't ask about a misconception you don't know you have.</p>
+
+  <div class="grid2" style="margin-top:4mm">
+    <div class="card">
+      <span class="pill t">What exists today</span>
+      <h3 style="margin-top:2.5mm">Code generators and on-demand chat</h3>
+      <p class="muted" style="font-size:9.5pt;margin:0">Copilot, Cursor and Claude Code write code or answer questions you type. Their learning modes explain what the AI wrote or leave blanks for you to fill in. The AI still does the driving.</p>
+    </div>
+    <div class="card" style="border-color:var(--accent);background:#fffaf3">
+      <span class="pill o">Ponder</span>
+      <h3 style="margin-top:2.5mm">You drive and the tutor watches</h3>
+      <p class="muted" style="font-size:9.5pt;margin:0">You write every line. Ponder reads what you just wrote and asks the question that exposes a gap in your understanding. You answer it, then keep going with a better mental model.</p>
+    </div>
+  </div>
+
+  <h3 style="margin-top:6mm;margin-bottom:2mm">How Ponder compares</h3>
+  <table style="font-size:8.6pt">
+    <tr><th style="width:34%">Capability</th><th>Copilot / Cursor</th><th>Claude Code Learning style</th><th>Course tutors (Codecademy, Code.org)</th><th>Ponder</th></tr>
+    <tr><td>You write the code yourself</td><td class="no">—</td><td>Partly (fill-in TODOs)</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Asks questions without being prompted</td><td class="no">—</td><td class="no">—</td><td class="no">—</td><td class="yes">✓</td></tr>
+    <tr><td>Works on your own projects</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">— (course exercises only)</td><td class="yes">✓</td></tr>
+    <tr><td>Hints instead of solutions</td><td class="no">—</td><td>Partly</td><td class="yes">✓</td><td class="yes">✓</td></tr>
+    <tr><td>Tracks which concepts you struggle with</td><td class="no">—</td><td class="no">—</td><td>Partly</td><td class="yes">✓</td></tr>
+  </table>
+
+  <div class="card" style="margin-top:6mm;display:flex;gap:6mm;align-items:center;background:var(--ink);color:#fff;border:none">
+    <div style="font-size:30pt;font-weight:800;color:var(--accent);line-height:1">“</div>
+    <div>
+      <div style="font-size:12pt;font-weight:600;line-height:1.4">Researchers proposed an "inquisitive code editor" in 2021. Five years later, the Socratic coding tools that exist still wait for you to ask.</div>
+      <div style="font-size:8.5pt;color:#9aa0ad;margin-top:1.5mm">Henley et al. built an Atom prototype driven by static analysis. Ponder brings the idea to VS Code with an LLM, so it works on any project and in any language.</div>
+    </div>
+  </div>
+
+  <div class="grid3" style="margin-top:5mm">
+    <div><h3>Who it's for</h3><p class="muted" style="font-size:8.8pt;margin:0">CS students and self-taught developers who want to understand the code they write.</p></div>
+    <div><h3>Also useful for</h3><p class="muted" style="font-size:8.8pt;margin:0">Experienced developers learning a new language or framework, such as a Java developer moving to Rust.</p></div>
+    <div><h3>Later</h3><p class="muted" style="font-size:8.8pt;margin:0">Instructors who want students to use AI without it doing their homework.</p></div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>2</span></div>
+</section>
+
+<!-- ============ PAGE 3: HOW IT WORKS ============ -->
+<section class="page">
+  <div class="eyebrow">02 · How it works</div>
+  <h2>One loop: write, pause, question, think</h2>
+  <p class="lead" style="max-width:165mm">The hard part is timing. Ponder only considers interrupting when you've paused after making a meaningful change, and even then the model is allowed to stay silent.</p>
+
+  <div class="flow" style="margin-top:7mm">
+    <div class="step"><h4><span class="num">1</span>Write</h4>You type code normally. Ponder records the diff in the background.</div>
+    <div class="arrow">›</div>
+    <div class="step"><h4><span class="num">2</span>Pause</h4>You stop typing for about 8 seconds after finishing a function or changing 5 or more lines.</div>
+    <div class="arrow">›</div>
+    <div class="step"><h4><span class="num">3</span>Decide</h4>Claude reads the diff and its surrounding context, then chooses between asking a question and <b>staying silent</b>.</div>
+    <div class="arrow">›</div>
+    <div class="step"><h4><span class="num">4</span>Ask</h4>One question appears on the relevant line without taking focus away from your code.</div>
+    <div class="arrow">›</div>
+    <div class="step"><h4><span class="num">5</span>Learn</h4>You answer. Ponder evaluates the answer, follows up, and updates your profile.</div>
+  </div>
+
+  <h3 style="margin-top:10mm">When does it interrupt? A 30-minute session</h3>
+  <p class="muted" style="font-size:9.3pt">Each bar is a stretch of typing. Ponder looks at the code at every pause but usually decides not to speak.</p>
+  <svg viewBox="0 0 600 150" style="width:100%;margin-top:2mm" font-family="Inter, sans-serif">
+    <line x1="20" y1="70" x2="585" y2="70" stroke="#cfcac0" stroke-width="1"/>
+    <!-- typing bursts -->
+    <g fill="#2f7d74" opacity=".85">
+      <rect x="20" y="62" width="60" height="16" rx="3"/>
+      <rect x="95" y="62" width="40" height="16" rx="3"/>
+      <rect x="150" y="62" width="85" height="16" rx="3"/>
+      <rect x="250" y="62" width="30" height="16" rx="3"/>
+      <rect x="300" y="62" width="70" height="16" rx="3"/>
+      <rect x="390" y="62" width="50" height="16" rx="3"/>
+      <rect x="455" y="62" width="60" height="16" rx="3"/>
+      <rect x="530" y="62" width="50" height="16" rx="3"/>
+    </g>
+    <!-- silent checks -->
+    <g fill="#fbfaf7" stroke="#9aa0ad" stroke-width="1.5">
+      <circle cx="87" cy="70" r="5"/><circle cx="242" cy="70" r="5"/><circle cx="290" cy="70" r="5"/><circle cx="447" cy="70" r="5"/><circle cx="522" cy="70" r="5"/>
+    </g>
+    <!-- questions -->
+    <g>
+      <line x1="142" y1="70" x2="142" y2="28" stroke="#d9822b" stroke-width="1.5"/>
+      <circle cx="142" cy="70" r="7" fill="#d9822b"/><text x="142" y="73.5" font-size="9" fill="#fff" text-anchor="middle" font-weight="800">?</text>
+      <text x="142" y="18" font-size="10" fill="#1b1d22" text-anchor="middle" font-weight="700">Edge case: empty list</text>
+      <text x="142" y="30" font-size="8.5" fill="#5d6370" text-anchor="middle" dy="-0">answered ✓</text>
+
+      <line x1="380" y1="70" x2="380" y2="28" stroke="#d9822b" stroke-width="1.5"/>
+      <circle cx="380" cy="70" r="7" fill="#d9822b"/><text x="380" y="73.5" font-size="9" fill="#fff" text-anchor="middle" font-weight="800">?</text>
+      <text x="380" y="18" font-size="10" fill="#1b1d22" text-anchor="middle" font-weight="700">Concept: == vs .equals()</text>
+      <text x="380" y="30" font-size="8.5" fill="#5d6370" text-anchor="middle">needed 1 hint</text>
+
+      <line x1="586" y1="70" x2="586" y2="28" stroke="#d9822b" stroke-width="1.5"/>
+      <circle cx="586" cy="70" r="7" fill="#d9822b"/><text x="586" y="73.5" font-size="9" fill="#fff" text-anchor="middle" font-weight="800">?</text>
+      <text x="584" y="18" font-size="10" fill="#1b1d22" text-anchor="end" font-weight="700">Complexity: nested loop</text>
+      <text x="584" y="30" font-size="8.5" fill="#5d6370" text-anchor="end">dismissed</text>
+    </g>
+    <!-- cooldown brackets -->
+    <g stroke="#d9822b" stroke-width="1" fill="none" stroke-dasharray="3 3" opacity=".7">
+      <path d="M150 95 L150 100 L245 100 L245 95"/>
+      <path d="M388 95 L388 100 L483 100 L483 95"/>
+    </g>
+    <text x="197" y="113" font-size="8.5" fill="#9a5410" text-anchor="middle">3-min cooldown</text>
+    <text x="435" y="113" font-size="8.5" fill="#9a5410" text-anchor="middle">3-min cooldown</text>
+    <!-- axis -->
+    <g font-size="8.5" fill="#5d6370"><text x="20" y="140">0 min</text><text x="295" y="140" text-anchor="middle">15 min</text><text x="585" y="140" text-anchor="end">30 min</text></g>
+    <!-- legend -->
+    <g font-size="8.5" fill="#5d6370" transform="translate(0,0)">
+    </g>
+  </svg>
+  <div style="display:flex;gap:7mm;font-size:8.5pt;color:var(--muted);margin-top:1mm">
+    <span><span style="display:inline-block;width:5mm;height:2.5mm;background:#2f7d74;border-radius:1mm;vertical-align:middle;margin-right:1.5mm"></span>Typing</span>
+    <span><span style="display:inline-block;width:2.6mm;height:2.6mm;border:1.5px solid #9aa0ad;border-radius:50%;vertical-align:middle;margin-right:1.5mm"></span>Checked, stayed silent</span>
+    <span><span style="display:inline-block;width:2.8mm;height:2.8mm;background:#d9822b;border-radius:50%;vertical-align:middle;margin-right:1.5mm"></span>Asked a question</span>
+  </div>
+
+  <div class="grid3" style="margin-top:9mm">
+    <div class="card"><h3>Waits for a pause</h3><p class="muted" style="font-size:9pt;margin:0">It never asks while you're typing or while the file has half-written syntax.</p></div>
+    <div class="card"><h3>Cooldown and back-off</h3><p class="muted" style="font-size:9pt;margin:0">At most one question every 3 minutes. If you dismiss three questions in a row, the cooldown doubles.</p></div>
+    <div class="card"><h3>Allowed to stay silent</h3><p class="muted" style="font-size:9pt;margin:0">The model can return <code>ask: false</code>, and that should be its most common answer.</p></div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>3</span></div>
+</section>
+
+<!-- ============ PAGE 4: EXAMPLE 1 ============ -->
+<section class="page">
+  <div class="eyebrow">03 · Visual example A</div>
+  <h2>A question on the line you just wrote</h2>
+  <p class="lead" style="max-width:165mm">A student finishes a Java method and pauses. Ponder notices a classic misconception. Instead of fixing it, it marks the line and asks about it.</p>
+
+  <div style="position:relative;margin-top:7mm;height:112mm">
+    <div class="win" style="width:174mm">
+      <div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="tab">UserService.java</span><span class="tabdim">User.java</span></div>
+      <div class="body"><div class="code">
+        <div class="ln"><span class="g">10</span><span class="k">public class</span> <span class="t">UserService</span> {</div>
+        <div class="ln"><span class="g">11</span></div>
+        <div class="ln"><span class="g">12</span>    <span class="k">public boolean</span> <span class="f">isAdmin</span>(<span class="t">User</span> user) {</div>
+        <div class="ln"><span class="g">13</span>        <span class="t">String</span> role = user.<span class="f">getRole</span>();</div>
+        <div class="lens">🦉 Ponder has a question · Concept check</div>
+        <div class="ln hl"><span class="g"><span class="owl">?</span>14</span>        <span class="k">if</span> (<span class="squig">role == <span class="s">"admin"</span></span>) {</div>
+        <div class="ln"><span class="g">15</span>            <span class="k">return</span> <span class="k">true</span>;</div>
+        <div class="ln"><span class="g">16</span>        }</div>
+        <div class="ln"><span class="g">17</span>        <span class="k">return</span> <span class="k">false</span>;</div>
+        <div class="ln"><span class="g">18</span>    }</div>
+        <div class="ln"><span class="g">19</span>}</div>
+        <div class="ln"><span class="g">20</span></div>
+        <div class="ln"><span class="g">21</span></div>
+        <div class="ln"><span class="g">22</span></div>
+      </div></div>
+      <div class="statusbar"><span>Java · Ln 19, Col 2 · Spaces: 4</span><b>🦉 Ponder · Medium</b></div>
+    </div>
+    <div class="bubble" style="left:84mm;top:62mm;width:86mm">
+      <div class="hd"><span class="pill o">Concept check</span> line 14</div>
+      You compare <code>role</code> and <code>"admin"</code> using <code>==</code>. For objects like <code>String</code>, what does <code>==</code> actually compare in Java?
+      <div class="btns"><span class="btn p">Answer</span><span class="btn">Hint (0/3)</span><span class="btn">Not now</span><span class="btn">Mute type</span></div>
+    </div>
+  </div>
+
+  <div class="grid3" style="margin-top:4mm">
+    <div><h3><span class="num" style="background:var(--accent)">a</span>Gutter marker</h3><p class="muted" style="font-size:9pt">A small owl appears next to the line in question. It's visible but never steals focus from where you're typing.</p></div>
+    <div><h3><span class="num" style="background:var(--accent)">b</span>A question, not a fix</h3><p class="muted" style="font-size:9pt">Ponder knows this is a bug. It asks about the concept behind it so the student finds the problem themselves.</p></div>
+    <div><h3><span class="num" style="background:var(--accent)">c</span>The student stays in control</h3><p class="muted" style="font-size:9pt">The student can answer, ask for a hint, postpone the question, or mute that type of question.</p></div>
+  </div>
+
+  <div class="card" style="margin-top:4mm;background:#fff">
+    <h3>What Ponder sends and receives</h3>
+    <div class="grid2" style="gap:5mm;margin-top:2mm">
+      <div style="font-size:8.8pt" class="muted"><b style="color:var(--ink)">Sent to Claude:</b> the new diff (lines 12–19), about 150 lines of surrounding code, the language, the last 5 questions and answers, and the student's level. Files such as <code>.env</code> are never sent.</div>
+      <pre class="mono" style="background:var(--ed-bg);color:#d6d8de;border-radius:2mm;padding:3mm;font-size:7.4pt;line-height:1.5">{ "ask": true,
+  "category": "concept_check",
+  "anchor": { "startLine": 14, "endLine": 14 },
+  "question": "For objects like String, what does == compare?",
+  "hints": ["Think: value vs. identity",
+            "Look up reference equality",
+            "Strings have a method for this"],
+  "concept": "reference vs value equality" }</pre>
+    </div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>4</span></div>
+</section>
+
+<!-- ============ PAGE 5: EXAMPLE 2 ============ -->
+<section class="page">
+  <div class="eyebrow">04 · Visual example B</div>
+  <h2>A Socratic exchange in the side panel</h2>
+  <p class="lead" style="max-width:165mm">When the student answers, Ponder evaluates the answer. It confirms what's right, corrects what isn't with a follow-up question, and offers hints that get gradually more specific. It stops after 2–3 turns.</p>
+
+  <div class="win" style="margin-top:7mm">
+    <div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="tab">stats.py</span></div>
+    <div class="body" style="min-height:118mm">
+      <div class="code">
+        <div class="ln"><span class="g">1</span><span class="k">def</span> <span class="f">average</span>(nums):</div>
+        <div class="ln"><span class="g">2</span>    total = <span class="n">0</span></div>
+        <div class="ln"><span class="g">3</span>    <span class="k">for</span> n <span class="k">in</span> nums:</div>
+        <div class="ln"><span class="g">4</span>        total += n</div>
+        <div class="ln hl"><span class="g"><span class="owl">?</span>5</span>    <span class="k">return</span> <span class="squig">total / <span class="f">len</span>(nums)</span></div>
+        <div class="ln"><span class="g">6</span></div>
+        <div class="ln"><span class="g">7</span></div>
+        <div class="ln"><span class="g">8</span><span class="k">def</span> <span class="f">main</span>():</div>
+        <div class="ln"><span class="g">9</span>    scores = <span class="f">load_scores</span>(<span class="s">"week1.csv"</span>)</div>
+        <div class="ln"><span class="g">10</span>    <span class="f">print</span>(<span class="f">average</span>(scores))</div>
+        <div class="ln"><span class="g">11</span></div>
+        <div class="ln"><span class="g">12</span></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span>🦉 Ponder</span><span>Session · 14 min</span></div>
+        <div class="msg ai"><small>Edge case · line 5</small>What happens when <code>average</code> is called with an empty list?</div>
+        <div class="msg me">It returns 0 because total is 0?</div>
+        <div class="msg ai"><small>Partly right</small>You're right that <code>total</code> stays 0. Now trace line 5: what is <code>len(nums)</code>, and what does that division do in Python?</div>
+        <div class="msg hint"><small>Hint 1 of 3</small>Try evaluating <code>0 / 0</code> in your head, or in a REPL.</div>
+        <div class="msg me">Oh, ZeroDivisionError!</div>
+        <div class="msg ok"><small>✓ Correct</small>Exactly. How should <code>average([])</code> behave instead? Return 0, return <code>None</code>, or raise a clearer error? That's your call as the designer.</div>
+        <div class="input"><span>Type your answer…</span><span>⏎</span></div>
+      </div>
+    </div>
+    <div class="statusbar"><span>Python · Ln 5</span><b>🦉 Ponder · Medium</b></div>
+  </div>
+
+  <h3 style="margin-top:7mm">The hint ladder</h3>
+  <div class="grid3" style="margin-top:2mm">
+    <div class="card"><span class="pill t">Hint 1 · Nudge</span><p class="muted" style="font-size:9pt;margin:2mm 0 0">Points the student toward something to try or think about.<br><i>"Evaluate 0 / 0 in your head."</i></p></div>
+    <div class="card"><span class="pill t">Hint 2 · Concept</span><p class="muted" style="font-size:9pt;margin:2mm 0 0">Names the concept so the student can look it up.<br><i>"Look up division by zero in Python."</i></p></div>
+    <div class="card"><span class="pill o">Hint 3 · Pinpoint</span><p class="muted" style="font-size:9pt;margin:2mm 0 0">Points at the exact problem but still doesn't give code.<br><i>"Line 5 divides by len(nums), which can be 0."</i></p></div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>5</span></div>
+</section>
+
+<!-- ============ PAGE: MEET PIP ============ -->
+<section class="page">
+  <div class="eyebrow">05 · The character</div>
+  <div style="display:flex;gap:8mm;align-items:center">
+    <div style="flex:1">
+      <h2>Meet Pip, the owl who asks good questions</h2>
+      <p class="lead" style="font-size:11pt">Owls are a classic symbol of wisdom, and Pip is a curious one. It makes the interruptions feel friendly instead of like a code linter. Every animation is short, quiet, and confined to the margin, because <b>Pip should never be more interesting than your code</b>.</p>
+    </div>
+    <div style="flex:none"><svg class="" viewBox="0 0 200 220" width="124.0" height="136.4" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  
+</svg></div>
+  </div>
+
+  <h3 style="margin-top:3mm">Six animation states</h3>
+  <div class="grid3" style="margin-top:2mm;gap:4mm"><div class="card" style="padding:4mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      <div style="background:var(--paper);border-radius:2.5mm;width:100%;display:flex;justify-content:center;padding:3mm 0 1mm"><svg class="" viewBox="0 0 200 220" width="84.0" height="92.39999999999999" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle cx="70" cy="92" r="8.5" fill="#1b1d22"/><circle cx="114" cy="92" r="8.5" fill="#1b1d22"/>
+        <circle cx="72" cy="88" r="2.6" fill="#fff"/><circle cx="116" cy="88" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  
+</svg></div>
+      <div style="display:flex;align-items:center;gap:2mm;margin-top:3mm"><span class="num" style="background:var(--accent);margin:0">1</span><h3 style="margin:0">Watching</h3></div>
+      <p class="muted" style="font-size:8.6pt;margin:1.5mm 0 0;line-height:1.45">Sits quietly and follows your cursor. Blinks every few seconds and sways gently. This is how Pip spends most of the session.</p></div><div class="card" style="padding:4mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      <div style="background:var(--paper);border-radius:2.5mm;width:100%;display:flex;justify-content:center;padding:3mm 0 1mm"><svg class="" viewBox="0 0 200 220" width="84.0" height="92.39999999999999" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle cx="84" cy="79" r="8.5" fill="#1b1d22"/><circle cx="128" cy="79" r="8.5" fill="#1b1d22"/>
+        <circle cx="86" cy="76" r="2.6" fill="#fff"/><circle cx="130" cy="76" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="dots" fill="#1b1d22" opacity=".55"><circle cx="150" cy="30" r="5"/><circle cx="166" cy="22" r="6"/><circle cx="184" cy="12" r="7"/></g>
+</svg></div>
+      <div style="display:flex;align-items:center;gap:2mm;margin-top:3mm"><span class="num" style="background:var(--accent);margin:0">2</span><h3 style="margin:0">Thinking</h3></div>
+      <p class="muted" style="font-size:8.6pt;margin:1.5mm 0 0;line-height:1.45">Shown while Claude decides whether to ask. Pip looks up and thought dots appear. Most of the time it goes back to watching.</p></div><div class="card" style="padding:4mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      <div style="background:var(--paper);border-radius:2.5mm;width:100%;display:flex;justify-content:center;padding:3mm 0 1mm"><svg class="" viewBox="0 0 200 220" width="84.0" height="92.39999999999999" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(-8 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M156 120 Q188 100 184 70 Q166 90 146 116 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="qbubble"><circle cx="172" cy="34" r="24" fill="#fff" stroke="#d9822b" stroke-width="3"/><circle cx="150" cy="56" r="5" fill="#fff" stroke="#d9822b" stroke-width="2.5"/>
+<text x="172" y="44" font-family="Inter,sans-serif" font-weight="800" font-size="30" text-anchor="middle" fill="#d9822b">?</text></g>
+</svg></div>
+      <div style="display:flex;align-items:center;gap:2mm;margin-top:3mm"><span class="num" style="background:var(--accent);margin:0">3</span><h3 style="margin:0">Asking</h3></div>
+      <p class="muted" style="font-size:8.6pt;margin:1.5mm 0 0;line-height:1.45">Pip tilts its head, raises a wing, and a question bubble pops in. The question card slides out next to it.</p></div><div class="card" style="padding:4mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      <div style="background:var(--paper);border-radius:2.5mm;width:100%;display:flex;justify-content:center;padding:3mm 0 1mm"><svg class="" viewBox="0 0 200 220" width="84.0" height="92.39999999999999" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="bulb"><circle cx="174" cy="40" r="16" fill="#ffe28a" stroke="#f3b63f" stroke-width="3"/><rect x="166" y="56" width="16" height="9" rx="2" fill="#9aa0ad"/>
+<g stroke="#f3b63f" stroke-width="3" stroke-linecap="round"><line x1="174" y1="6" x2="174" y2="14"/><line x1="146" y1="20" x2="152" y2="26"/><line x1="202" y1="20" x2="196" y2="26"/></g></g>
+</svg></div>
+      <div style="display:flex;align-items:center;gap:2mm;margin-top:3mm"><span class="num" style="background:var(--accent);margin:0">4</span><h3 style="margin:0">Giving a hint</h3></div>
+      <p class="muted" style="font-size:8.6pt;margin:1.5mm 0 0;line-height:1.45">A lightbulb flickers on. The bulb gets brighter at hint 2 and hint 3.</p></div><div class="card" style="padding:4mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      <div style="background:var(--paper);border-radius:2.5mm;width:100%;display:flex;justify-content:center;padding:3mm 0 1mm"><svg class="" viewBox="0 0 200 220" width="84.0" height="92.39999999999999" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M44 122 Q10 104 14 74 Q36 92 54 118 Z" fill="#b86a1c"/><path class="wingR" d="M156 122 Q190 104 186 74 Q164 92 146 118 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes" fill="none" stroke="#1b1d22" stroke-width="5" stroke-linecap="round">
+        <path d="M66 92 Q78 76 90 92"/><path d="M110 92 Q122 76 134 92"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="spark" fill="#f3b63f"><path d="M20 30 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/><path d="M178 20 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z"/><path d="M186 92 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z"/></g>
+</svg></div>
+      <div style="display:flex;align-items:center;gap:2mm;margin-top:3mm"><span class="num" style="background:var(--accent);margin:0">5</span><h3 style="margin:0">Celebrating</h3></div>
+      <p class="muted" style="font-size:8.6pt;margin:1.5mm 0 0;line-height:1.45">A small hop, wings up, and sparkles when you answer correctly. It lasts under a second.</p></div><div class="card" style="padding:4mm;display:flex;flex-direction:column;align-items:center;text-align:center">
+      <div style="background:var(--paper);border-radius:2.5mm;width:100%;display:flex;justify-content:center;padding:3mm 0 1mm"><svg class="" viewBox="0 0 200 220" width="84.0" height="92.39999999999999" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes" fill="none" stroke="#1b1d22" stroke-width="4.5" stroke-linecap="round">
+        <path d="M67 88 Q78 97 89 88"/><path d="M111 88 Q122 97 133 88"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="zzz" font-family="Inter,sans-serif" font-weight="800" fill="#5d6370"><text x="150" y="44" font-size="18">z</text><text x="164" y="28" font-size="24">z</text><text x="182" y="12" font-size="30">Z</text></g>
+</svg></div>
+      <div style="display:flex;align-items:center;gap:2mm;margin-top:3mm"><span class="num" style="background:var(--accent);margin:0">6</span><h3 style="margin:0">Snoozing</h3></div>
+      <p class="muted" style="font-size:8.6pt;margin:1.5mm 0 0;line-height:1.45">Shown when you're in flow mode or Ponder is muted. Pip sleeps until you need it.</p></div></div>
+
+  <div class="grid2" style="margin-top:5mm;gap:5mm">
+    <div class="card" style="padding:4mm"><h3>Where Pip appears</h3>
+      <ul style="font-size:8.8pt;margin-left:4mm;line-height:1.55" class="muted">
+        <li><b style="color:var(--ink)">Status bar:</b> a 16px head that blinks. It glows when a question is waiting.</li>
+        <li><b style="color:var(--ink)">Gutter:</b> a tiny head replaces the "?" marker on the line in question.</li>
+        <li><b style="color:var(--ink)">Side panel:</b> full-size Pip at the top, reacting to the conversation.</li>
+      </ul></div>
+    <div class="card" style="padding:4mm"><h3>How it's built</h3>
+      <ul style="font-size:8.8pt;margin-left:4mm;line-height:1.55" class="muted">
+        <li>Inline SVG with CSS keyframes in the webview. No libraries, and under 5 KB.</li>
+        <li>Respects <code>prefers-reduced-motion</code> and the <code>ponder.mascot</code> setting (on, static or off).</li>
+        <li>Each state lasts under 1 second, then Pip goes back to watching.</li>
+      </ul></div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>6</span></div>
+</section>
+
+<!-- ============ PAGE 6: QUESTION TYPES + SUMMARY ============ -->
+<section class="page">
+  <div class="eyebrow">06 · Visual example C</div>
+  <h2>What it asks, and what you learn</h2>
+
+  <div class="grid2" style="grid-template-columns:1.05fr 1fr;gap:7mm;margin-top:3mm">
+    <div>
+      <h3>Eight types of question</h3>
+      <p class="muted" style="font-size:9pt">Ranked by priority. You can mute any type you don't want.</p>
+      <table style="font-size:8.6pt">
+        <tr><th>Type</th><th>Example</th></tr>
+        <tr><td><span class="pill o">Bug spotting</span></td><td>"Look at the loop bound on line 22. Can <code>i</code> reach <code>len</code>?"</td></tr>
+        <tr><td><span class="pill o">Edge case</span></td><td>"What if the list has one element?"</td></tr>
+        <tr><td><span class="pill o">Security</span></td><td>"Where does this SQL string's input come from?"</td></tr>
+        <tr><td><span class="pill t">Concept</span></td><td>"Why a <code>HashMap</code> instead of a <code>List</code> here?"</td></tr>
+        <tr><td><span class="pill t">Prediction</span></td><td>"What will this print if <code>n = 0</code>?"</td></tr>
+        <tr><td><span class="pill t">Complexity</span></td><td>"What's the time complexity of this nested loop?"</td></tr>
+        <tr><td><span class="pill t">Design</span></td><td>"This function both parses and saves. Would you split it?"</td></tr>
+        <tr><td><span class="pill t">Idioms</span></td><td>"Is there a more Pythonic way to write this?"</td></tr>
+      </table>
+    </div>
+
+    <div>
+      <h3>Session summary</h3>
+      <p class="muted" style="font-size:9pt">Run <code>Ponder: Summarize session</code> to see the summary. You can export it as Markdown.</p>
+      <div class="card" style="background:#fff;padding:4.5mm">
+        <div style="display:flex;justify-content:space-between;align-items:baseline">
+          <div style="font-weight:700">Today · 1 h 12 min</div><div class="muted" style="font-size:8pt">Java + Python</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:2mm;margin:3mm 0;text-align:center">
+          <div style="background:var(--paper);border-radius:2mm;padding:2mm"><div style="font-size:16pt;font-weight:800">7</div><div class="muted" style="font-size:7.5pt">questions</div></div>
+          <div style="background:var(--teal-soft);border-radius:2mm;padding:2mm"><div style="font-size:16pt;font-weight:800;color:var(--teal)">5</div><div class="muted" style="font-size:7.5pt">answered right</div></div>
+          <div style="background:var(--accent-soft);border-radius:2mm;padding:2mm"><div style="font-size:16pt;font-weight:800;color:#9a5410">2</div><div class="muted" style="font-size:7.5pt">needed hints</div></div>
+        </div>
+        <div style="font-size:8pt;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:1.5mm">Concepts</div>
+        <div style="font-size:8.8pt">
+          <div style="display:flex;justify-content:space-between;margin-bottom:1.2mm"><span>Reference vs value equality</span><span style="color:#9a5410">●●○ review</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:1.2mm"><span>Empty-input edge cases</span><span style="color:var(--teal)">●●● solid</span></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:1.2mm"><span>Off-by-one in loops</span><span style="color:var(--teal)">●●● solid</span></div>
+          <div style="display:flex;justify-content:space-between"><span>Big-O of nested loops</span><span style="color:var(--red)">●○○ revisit</span></div>
+        </div>
+        <div style="border-top:1px solid var(--line);margin-top:3mm;padding-top:2.5mm;font-size:8.8pt">
+          <b>To review next time:</b> <code>equals()</code> vs <code>==</code>, and counting operations in nested loops.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h3 style="margin-top:9mm">Settings you control</h3>
+  <div class="grid3" style="margin-top:2mm">
+    <div class="card"><span class="pill t">Frequency</span><p class="muted" style="font-size:9pt;margin:2mm 0 0">Low, medium or high. Each setting adjusts the pause length, change threshold and cooldown.</p></div>
+    <div class="card"><span class="pill t">Muted types</span><p class="muted" style="font-size:9pt;margin:2mm 0 0">For example, turn off naming and style questions while you focus on algorithms.</p></div>
+    <div class="card"><span class="pill t">Session goal</span><p class="muted" style="font-size:9pt;margin:2mm 0 0">"I'm learning recursion" makes questions about recursion more likely.</p></div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>7</span></div>
+</section>
+
+<!-- ============ PAGE: FRAMEWORK DEEP-DIVE ============ -->
+<section class="page">
+  <div class="eyebrow">07 · In-depth option</div>
+  <h2>Framework deep-dive: do you understand what the framework does for you?</h2>
+  <p class="lead" style="font-size:11pt;max-width:172mm">Frameworks hide a lot of behaviour. Code can work while the developer has no idea <i>why</i>. In deep-dive mode, Ponder detects the frameworks in your project and asks about the concepts behind the code you write, not just whether the code is correct.</p>
+
+  <div class="grid3" style="grid-template-columns:1fr 1fr 1fr;gap:4mm;margin-top:4mm">
+    <div class="card" style="padding:3.5mm"><span class="num">1</span><b style="font-size:9.5pt">Detect</b><p class="muted" style="font-size:8.5pt;margin:1.5mm 0 0">Reads <code>package.json</code>, <code>pom.xml</code>, <code>build.gradle</code>, <code>requirements.txt</code> and imports. Finds React 19, Spring Boot 3 and Express, for example.</p></div>
+    <div class="card" style="padding:3.5mm"><span class="num">2</span><b style="font-size:9.5pt">Map concepts</b><p class="muted" style="font-size:8.5pt;margin:1.5mm 0 0">Each framework has a concept map. It links code patterns such as <code>useEffect</code> or <code>@Transactional</code> to the ideas behind them.</p></div>
+    <div class="card" style="padding:3.5mm"><span class="num">3</span><b style="font-size:9.5pt">Probe and track</b><p class="muted" style="font-size:8.5pt;margin:1.5mm 0 0">When you write one of those patterns, Ponder asks about the concept and records how well you understand it.</p></div>
+  </div>
+
+  <div style="position:relative;margin-top:5mm">
+    <div class="win" style="width:174mm">
+      <div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="tab">UserProfile.tsx</span><span class="tabdim">package.json · react 19</span></div>
+      <div class="body"><div class="code">
+        <div class="ln"><span class="g">1</span><span class="k">export function</span> <span class="f">UserProfile</span>({ userId }: { userId: <span class="t">string</span> }) {</div>
+        <div class="ln"><span class="g">2</span>  <span class="k">const</span> [user, setUser] = <span class="f">useState</span>&lt;<span class="t">User</span> | <span class="k">null</span>&gt;(<span class="k">null</span>);</div>
+        <div class="ln"><span class="g">3</span></div>
+        <div class="lens">🦉 Deep-dive · React · Effects &amp; dependencies</div>
+        <div class="ln hl"><span class="g"><span class="owl">?</span>4</span>  <span class="f">useEffect</span>(() =&gt; {</div>
+        <div class="ln hl"><span class="g">5</span>    <span class="f">fetchUser</span>(userId).<span class="f">then</span>(setUser);</div>
+        <div class="ln hl"><span class="g">6</span>  }, <span class="squig">[]</span>);</div>
+        <div class="ln"><span class="g">7</span></div>
+        <div class="ln"><span class="g">8</span>  <span class="k">return</span> &lt;<span class="t">Card</span>&gt;{user?.name}&lt;/<span class="t">Card</span>&gt;;</div>
+        <div class="ln"><span class="g">9</span>}</div>
+      </div></div>
+      <div class="statusbar"><span>TypeScript React · Ln 9</span><b>🦉 Ponder · Deep-dive: React</b></div>
+    </div>
+    <div class="bubble" style="left:84mm;top:40mm;width:88mm">
+      <div class="hd"><span class="pill o">Depth · React</span> lines 4–6</div>
+      Your effect reads <code>userId</code>, but the dependency array is empty. If the parent passes a <b>different</b> <code>userId</code>, when does this effect run again?
+      <div class="btns"><span class="btn p">Answer</span><span class="btn">Hint</span><span class="btn">Explain concept</span></div>
+    </div>
+    <div style="position:absolute;left:157mm;top:20mm"><svg class="" viewBox="0 0 200 220" width="50.0" height="55.0" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(-8 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M156 120 Q188 100 184 70 Q166 90 146 116 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  <g class="qbubble"><circle cx="172" cy="34" r="24" fill="#fff" stroke="#d9822b" stroke-width="3"/><circle cx="150" cy="56" r="5" fill="#fff" stroke="#d9822b" stroke-width="2.5"/>
+<text x="172" y="44" font-family="Inter,sans-serif" font-weight="800" font-size="30" text-anchor="middle" fill="#d9822b">?</text></g>
+</svg></div>
+  </div>
+
+  <div class="grid2" style="margin-top:12mm;gap:5mm;grid-template-columns:1.1fr 1fr">
+    <div class="card" style="padding:4mm">
+      <h3>Three levels of depth</h3>
+      <table style="font-size:8.2pt;margin-top:1mm">
+        <tr><td style="width:22%"><span class="pill t">Use</span></td><td class="muted">"What does the dependency array control?"</td></tr>
+        <tr><td><span class="pill o">Reason</span></td><td class="muted">"Why would a stale <code>userId</code> show the wrong profile?"</td></tr>
+        <tr><td><span class="pill" style="background:var(--ink);color:#fff">Internals</span></td><td class="muted">"How does React decide an effect should re-run? What is it comparing?"</td></tr>
+      </table>
+      <p class="muted" style="font-size:8pt;margin:2mm 0 0">Same code, different question. The level comes from your settings and how well you've done on that concept before.</p>
+    </div>
+    <div class="card" style="padding:4mm">
+      <h3>Your framework concept map</h3>
+      <div style="font-size:8.2pt;margin-top:1.5mm">
+        <div style="font-weight:700;margin-bottom:1mm">React</div>
+        <div style="display:grid;grid-template-columns:1fr 22mm;gap:1.2mm 3mm;align-items:center" class="muted">
+          <span>Rendering &amp; state</span><div class="bar"><i style="width:85%"></i></div>
+          <span>Effects &amp; dependencies</span><div class="bar"><i style="width:35%;background:var(--accent)"></i></div>
+          <span>Keys &amp; reconciliation</span><div class="bar"><i style="width:60%"></i></div>
+        </div>
+        <div style="font-weight:700;margin:2.5mm 0 1mm">Spring Boot</div>
+        <div style="display:grid;grid-template-columns:1fr 22mm;gap:1.2mm 3mm;align-items:center" class="muted">
+          <span>Dependency injection</span><div class="bar"><i style="width:90%"></i></div>
+          <span>@Transactional &amp; proxies</span><div class="bar"><i style="width:25%;background:var(--red)"></i></div>
+          <span>JPA lazy loading</span><div class="bar"><i style="width:50%;background:var(--accent)"></i></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="muted" style="font-size:8.3pt;margin-top:3mm"><b style="color:var(--ink)">Launch frameworks:</b> React, Next.js, Spring Boot, Express, Django, React Native. Concept maps are plain JSON files, so the community can add more.</p>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>8</span></div>
+</section>
+
+<!-- ============ PAGE: SETTINGS ============ -->
+<section class="page">
+  <div class="eyebrow">08 · Settings page</div>
+  <h2>You decide how often, what kind, and how deep</h2>
+  <p class="lead" style="font-size:11pt;max-width:172mm">Ponder has its own settings page, opened from the status bar or with <code>Ponder: Open Settings</code>. Every option is visual, so you never have to edit JSON.</p>
+
+  <div style="position:relative;margin-top:4mm">
+  <div class="win" style="width:174mm">
+    <div class="titlebar"><span class="dot" style="background:#ff5f57"></span><span class="dot" style="background:#febc2e"></span><span class="dot" style="background:#28c840"></span><span class="tab">🦉 Ponder Settings</span><span class="tabdim">UserProfile.tsx</span></div>
+    <div class="set">
+      <div class="sec" style="border-top:none;display:flex;align-items:center;gap:3mm;padding-top:3mm">
+        <div style="flex:none"><svg class="" viewBox="0 0 200 220" width="34.0" height="37.400000000000006" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="100" cy="208" rx="52" ry="7" fill="#000" opacity=".08" class="shadow"/>
+  <g class="owlbody" transform="rotate(0 100 140)">
+    <path class="wingL" d="M38 118 Q22 150 46 172 Q52 146 50 120 Z" fill="#b86a1c"/><path class="wingR" d="M162 118 Q178 150 154 172 Q148 146 150 120 Z" fill="#b86a1c"/>
+    <path d="M58 52 L48 22 L80 44 Z" fill="#d9822b"/><path d="M142 52 L152 22 L120 44 Z" fill="#d9822b"/>
+    <path d="M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z" fill="#d9822b"/>
+    <path d="M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z" fill="#fbead6"/>
+    <g fill="#d9822b" opacity=".35"><path d="M86 140 q6 6 12 0"/><path d="M102 140 q6 6 12 0"/><path d="M94 156 q6 6 12 0"/><path d="M78 156 q6 6 12 0" /><path d="M110 156 q6 6 12 0"/></g>
+    <ellipse cx="100" cy="88" rx="50" ry="34" fill="#f6e3cb"/>
+    <g class="eyes"><circle cx="78" cy="88" r="17" fill="#fff"/><circle cx="122" cy="88" r="17" fill="#fff"/>
+        <circle class="pupil" cx="81" cy="90" r="8.5" fill="#1b1d22"/><circle class="pupil" cx="125" cy="90" r="8.5" fill="#1b1d22"/>
+        <circle cx="84" cy="86" r="2.6" fill="#fff"/><circle cx="128" cy="86" r="2.6" fill="#fff"/></g>
+    <ellipse cx="62" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/><ellipse cx="138" cy="108" rx="8" ry="4.5" fill="#f29a8a" opacity=".7"/>
+    <path d="M92 104 L108 104 L100 117 Z" fill="#f3b63f"/>
+    <g fill="#f3b63f"><ellipse cx="84" cy="200" rx="9" ry="5"/><ellipse cx="116" cy="200" rx="9" ry="5"/></g>
+  </g>
+  
+</svg></div>
+        <div style="flex:1"><div style="font-size:11pt;font-weight:700;color:#fff">Ponder Settings</div><div class="sub">Changes apply right away · Profile: <b style="color:#d6d8de">Intermediate</b></div></div>
+        <div class="seg" style="width:52mm"><span>Gentle</span><span class="on">Balanced</span><span>Challenge me</span></div>
+      </div>
+
+      <div class="sec">
+        <div class="sh"><span>① Frequency</span><span style="color:#f3c58e;letter-spacing:0;text-transform:none;font-weight:600">≈ 4–6 questions / 30 min</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5mm">
+          <div><div class="sub">How often</div><div class="slider"><div class="fill" style="width:50%"></div><div class="knob" style="left:50%"></div></div><div style="display:flex;justify-content:space-between" class="sub"><span>Rarely</span><span>Often</span></div></div>
+          <div><div class="sub">Wait after I stop typing</div><div class="slider"><div class="fill" style="width:30%"></div><div class="knob" style="left:30%"></div></div><div style="display:flex;justify-content:space-between" class="sub"><span>3 s</span><b style="color:#d6d8de">8 s</b><span>30 s</span></div></div>
+          <div><div class="sub">Minimum gap between questions</div><div class="slider"><div class="fill" style="width:20%"></div><div class="knob" style="left:20%"></div></div><div style="display:flex;justify-content:space-between" class="sub"><span>1 min</span><b style="color:#d6d8de">3 min</b><span>15 min</span></div></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sh"><span>② Question types</span><span style="letter-spacing:0;text-transform:none;font-weight:500">drag ⠿ to change priority</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:2.5mm">
+          <div class="cat on"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:8.8pt">⠿ 🧠 Depth</b><span class="tg on"></span></div>
+      <div class="sub" style="margin:1mm 0 .5mm">Do you understand why it works?</div><span class="chip on">Concepts</span><span class="chip on">Predict output</span><span class="chip">Complexity</span></div>
+          <div class="cat on"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:8.8pt">⠿ 🐞 Bugs</b><span class="tg on"></span></div>
+      <div class="sub" style="margin:1mm 0 .5mm">Spot problems before they bite</div><span class="chip on">Bug spotting</span><span class="chip on">Edge cases</span><span class="chip on">Security</span></div>
+          <div class="cat on"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:8.8pt">⠿ 💡 Advice</b><span class="tg on"></span></div>
+      <div class="sub" style="margin:1mm 0 .5mm">Make it cleaner and more idiomatic</div><span class="chip on">Design</span><span class="chip">Idioms</span><span class="chip">Naming</span></div>
+          <div class="cat"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:8.8pt">⠿ ⚡ Performance</b><span class="tg"></span></div>
+      <div class="sub" style="margin:1mm 0 .5mm">Speed and memory trade-offs</div><span class="chip">Big-O</span><span class="chip">Re-renders</span></div>
+          <div class="cat"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:8.8pt">⠿ 🧪 Testing</b><span class="tg"></span></div>
+      <div class="sub" style="margin:1mm 0 .5mm">What would you test here?</div><span class="chip">Test cases</span><span class="chip">Mocks</span></div>
+          <div class="cat"><div style="display:flex;justify-content:space-between;align-items:center"><b style="color:#fff;font-size:8.8pt">⠿ ✏️ Style</b><span class="tg"></span></div>
+      <div class="sub" style="margin:1mm 0 .5mm">Formatting and conventions</div><span class="chip">Readability</span><span class="chip">Comments</span></div>
+        </div>
+      </div>
+
+      <div class="sec" style="display:grid;grid-template-columns:1.15fr 1fr;gap:6mm">
+        <div>
+          <div class="sh"><span>③ Depth level</span></div>
+          <div class="seg"><span>Use</span><span class="on">Reason</span><span>Internals</span></div>
+          <div class="sub" style="margin-top:1.5mm">"Reason" asks <i>why</i>, not just <i>what</i>. Switch on <b style="color:#d6d8de">Auto</b> to go deeper as your answers improve. <span class="tg on" style="display:inline-block;vertical-align:middle;margin-left:1mm"></span></div>
+        </div>
+        <div>
+          <div class="sh"><span>④ Framework deep-dive</span><span class="tg on"></span></div>
+          <div class="sub">Detected in this workspace:</div>
+          <span class="chip on">React 19 ✓</span><span class="chip on">Spring Boot 3 ✓</span><span class="chip">Express</span>
+          <div class="sub" style="margin-top:1.5mm">Focus topics: <span class="chip on">Effects</span><span class="chip on">@Transactional</span><span class="chip">Routing</span></div>
+        </div>
+      </div>
+
+      <div class="sec" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:5mm;padding-bottom:4mm">
+        <div><div class="sh"><span>⑤ Hints</span></div><div style="display:flex;justify-content:space-between;align-items:center"><span>Show full solution after hint 3</span><span class="tg"></span></div></div>
+        <div><div class="sh"><span>Session goal</span></div><div style="border:1px solid #3c3f48;border-radius:1.4mm;padding:1.3mm 2mm;color:#d6d8de">Understand React effects</div></div>
+        <div><div class="sh"><span>Pip</span></div><div class="seg"><span class="on">Animated</span><span>Static</span><span>Off</span></div></div>
+      </div>
+    </div>
+  </div>
+  </div>
+
+  <div class="grid3" style="margin-top:4.5mm;gap:4mm">
+    <div><h3 style="font-size:10pt"><span class="num" style="background:var(--accent)">1</span>Frequency</h3><p class="muted" style="font-size:8.4pt;margin:0">A single slider for most people. Advanced users can tune the wait and the gap. The live estimate shows what each change means in practice.</p></div>
+    <div><h3 style="font-size:10pt"><span class="num" style="background:var(--accent)">2</span>Depth · Bugs · Advice</h3><p class="muted" style="font-size:8.4pt;margin:0">Turn whole categories on or off, pick sub-types with chips, and drag to set priority. Here Depth comes first, so concept questions win when several apply.</p></div>
+    <div><h3 style="font-size:10pt"><span class="num" style="background:var(--accent)">3</span>Depth and frameworks</h3><p class="muted" style="font-size:8.4pt;margin:0">Choose how deep questions go and which frameworks to focus on. Presets at the top (Gentle, Balanced, Challenge me) set everything at once.</p></div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>9</span></div>
+</section>
+
+<!-- ============ PAGE 7: PLAN ============ -->
+<section class="page">
+  <div class="eyebrow">09 · The plan</div>
+  <h2>Architecture and roadmap</h2>
+
+  <h3 style="margin-top:2mm">Architecture</h3>
+  <svg viewBox="0 0 600 150" style="width:100%;margin-top:1mm" font-family="Inter, sans-serif" font-size="10">
+    <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#d9822b"/></marker></defs>
+    <g>
+      <rect x="0" y="20" width="100" height="50" rx="6" fill="#fff" stroke="#cfcac0"/>
+      <text x="50" y="41" text-anchor="middle" font-weight="700">Change tracker</text><text x="50" y="56" text-anchor="middle" fill="#5d6370" font-size="8.5">diffs per file</text>
+      <rect x="125" y="20" width="100" height="50" rx="6" fill="#fff" stroke="#cfcac0"/>
+      <text x="175" y="41" text-anchor="middle" font-weight="700">Trigger policy</text><text x="175" y="56" text-anchor="middle" fill="#5d6370" font-size="8.5">pause · cooldown</text>
+      <rect x="250" y="20" width="100" height="50" rx="6" fill="#fff" stroke="#cfcac0"/>
+      <text x="300" y="41" text-anchor="middle" font-weight="700">Context builder</text><text x="300" y="56" text-anchor="middle" fill="#5d6370" font-size="8.5">diff · window · memory</text>
+      <rect x="375" y="20" width="100" height="50" rx="6" fill="#1b1d22"/>
+      <text x="425" y="41" text-anchor="middle" font-weight="700" fill="#fff">Question engine</text><text x="425" y="56" text-anchor="middle" fill="#c6cad3" font-size="8.5">Claude API · JSON</text>
+      <rect x="500" y="20" width="100" height="50" rx="6" fill="#fff" stroke="#d9822b" stroke-width="1.5"/>
+      <text x="550" y="41" text-anchor="middle" font-weight="700">UI</text><text x="550" y="56" text-anchor="middle" fill="#5d6370" font-size="8.5">gutter · panel · status</text>
+      <g stroke="#d9822b" stroke-width="1.5" marker-end="url(#ar)"><line x1="100" y1="45" x2="122" y2="45"/><line x1="225" y1="45" x2="247" y2="45"/><line x1="350" y1="45" x2="372" y2="45"/><line x1="475" y1="45" x2="497" y2="45"/></g>
+      <rect x="375" y="100" width="100" height="42" rx="6" fill="#fff" stroke="#cfcac0"/>
+      <text x="425" y="118" text-anchor="middle" font-weight="700">Answer evaluator</text><text x="425" y="132" text-anchor="middle" fill="#5d6370" font-size="8.5">+ hint ladder</text>
+      <rect x="250" y="100" width="100" height="42" rx="6" fill="#fff" stroke="#cfcac0"/>
+      <text x="300" y="118" text-anchor="middle" font-weight="700">Learner profile</text><text x="300" y="132" text-anchor="middle" fill="#5d6370" font-size="8.5">concepts · stats</text>
+      <g stroke="#d9822b" stroke-width="1.5" fill="none" marker-end="url(#ar)"><path d="M550 70 L550 121 L478 121"/><line x1="375" y1="121" x2="353" y2="121"/><path d="M300 100 L300 84 L300 73" stroke-dasharray="3 3"/></g>
+      <text x="545" y="98" fill="#5d6370" font-size="8.5" text-anchor="end">user answers</text>
+      <text x="306" y="90" fill="#5d6370" font-size="8.5">feeds context</text>
+    </g>
+  </svg>
+  <p class="muted" style="font-size:8.8pt;margin-top:1mm">Stack: TypeScript, the VS Code Extension API, a React webview for the panel, <code>@anthropic-ai/sdk</code> with structured output and prompt caching, and Vitest. The API key is kept in VS Code SecretStorage.</p>
+
+  <h3 style="margin-top:6mm">Roadmap</h3>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5mm;margin-top:2mm">
+    <div class="card" style="border-top:1.2mm solid var(--accent)">
+      <span class="pill o">Phase 1 · MVP</span>
+      <ol style="font-size:8.8pt;margin:2.5mm 0 0 4mm;line-height:1.55">
+        <li>Extension scaffold, API key command and status bar toggle</li>
+        <li>Change tracking and the trigger policy</li>
+        <li>LLM call that decides whether to ask</li>
+        <li>Gutter marker and side panel</li>
+        <li>Answer evaluation and hint ladder</li>
+        <li>Frequency setting and muted question types</li>
+      </ol>
+    </div>
+    <div class="card" style="border-top:1.2mm solid var(--teal)">
+      <span class="pill t">Phase 2 · Learning loop</span>
+      <ul style="font-size:8.8pt;margin:2.5mm 0 0 4mm;line-height:1.55">
+        <li>Learner profile and concept stats</li>
+        <li>Session summary and Markdown export</li>
+        <li>Session goals</li>
+        <li>Spaced repetition for weak concepts</li>
+        <li>👍 / 👎 rating on each question</li>
+        <li>Settings page with presets</li>
+        <li>Framework deep-dive (React, Spring Boot)</li>
+      </ul>
+    </div>
+    <div class="card" style="border-top:1.2mm solid var(--ink)">
+      <span class="pill" style="background:#e9e6df;color:var(--ink)">Phase 3 · Expand</span>
+      <ul style="font-size:8.8pt;margin:2.5mm 0 0 4mm;line-height:1.55">
+        <li>Web version built on Monaco, for classrooms</li>
+        <li>Instructor mode with anonymised misconception reports</li>
+        <li>"Run and predict" questions</li>
+        <li>Local models (Ollama) and a JetBrains plugin</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 style="margin-top:7mm">How we'll know it works</h3>
+  <div class="grid3" style="margin-top:2mm;grid-template-columns:repeat(4,1fr);gap:4mm">
+    <div class="card" style="text-align:center;padding:4mm"><div style="font-size:18pt;font-weight:800;color:var(--accent)">3–8</div><div class="muted" style="font-size:8.3pt">questions per 30 minutes on the medium setting</div></div>
+    <div class="card" style="text-align:center;padding:4mm"><div style="font-size:18pt;font-weight:800;color:var(--accent)">≥70%</div><div class="muted" style="font-size:8.3pt">of questions rated useful</div></div>
+    <div class="card" style="text-align:center;padding:4mm"><div style="font-size:18pt;font-weight:800;color:var(--accent)">0</div><div class="muted" style="font-size:8.3pt">full solutions given unless the user turns them on</div></div>
+    <div class="card" style="text-align:center;padding:4mm"><div style="font-size:18pt;font-weight:800;color:var(--accent)">0 ms</div><div class="muted" style="font-size:8.3pt">editor lag, because all analysis runs asynchronously</div></div>
+  </div>
+
+  <div class="card" style="margin-top:7mm;background:var(--ink);color:#fff;border:none;display:flex;justify-content:space-between;align-items:center">
+    <div><div style="font-weight:700;font-size:11pt">Next step</div><div style="font-size:9pt;color:#c6cad3">Hand SPEC.md to Claude Code and build Phase 1, one step at a time.</div></div>
+    <div style="font-size:9pt;color:#f0a95c;font-weight:700">Built with TypeScript and Claude</div>
+  </div>
+  <div class="footer"><span>Ponder · Concept &amp; plan</span><span>10</span></div>
+</section>
+
+</body>
+</html>
