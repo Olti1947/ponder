@@ -14,6 +14,7 @@ import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
+import { ChangeTracker } from './watcher/changeTracker';
 
 const BASE_URL_SETTING = 'ponder.openaiCompatible.baseUrl';
 
@@ -27,6 +28,7 @@ async function offerBaseUrlSetting(message: string): Promise<boolean> {
 export function activate(context: vscode.ExtensionContext): void {
   const apiKeys = new ApiKeyStore(context.secrets);
   const statusBar = new PonderStatusBar();
+  const log = vscode.window.createOutputChannel('Ponder', { log: true });
 
   const availability = async (compatibleBaseUrl: string): Promise<ProviderAvailability> => {
     const [copilotAvailable, keys] = await Promise.all([
@@ -72,6 +74,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     statusBar,
+    log,
+    new ChangeTracker(log),
+    vscode.commands.registerCommand('ponder.showLog', () => log.show(true)),
     vscode.commands.registerCommand('ponder.toggle', async () => {
       await toggleEnabled();
       await refresh();
