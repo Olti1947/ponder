@@ -15,7 +15,10 @@ const MAX_EDIT_LENGTH = 2_000;
 export function summarizeChange(before: string, after: string): ChangeSummary {
   if (before === after) return { changedLines: 0, addedLines: new Set() };
 
-  const parts = diffLines(before, after, { maxEditLength: MAX_EDIT_LENGTH });
+  // Without this, `}` and `}\n` are different lines, so typing after a last line that has no
+  // newline (every untitled file) would mark that line as changed.
+  const withNewline = (s: string) => (s === '' || s.endsWith('\n') ? s : s + '\n');
+  const parts = diffLines(withNewline(before), withNewline(after), { maxEditLength: MAX_EDIT_LENGTH });
   if (!parts) return { changedLines: MAX_EDIT_LENGTH, addedLines: new Set() };
 
   let changedLines = 0;

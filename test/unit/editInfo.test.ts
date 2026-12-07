@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BULK_LINES, EditRange, isBulkEdit, linesAfterEdit } from '../../src/watcher/editInfo';
+import { BULK_LINES, EditRange, isBulkEdit, linesAfterEdit, PASTE_LINES } from '../../src/watcher/editInfo';
 
 const edit = (startLine: number, endLine: number, text: string): EditRange => ({ startLine, endLine, text });
 
@@ -29,9 +29,18 @@ describe('isBulkEdit: changes not typed by hand', () => {
     expect(isBulkEdit([edit(3, 3, 'for x in xs:\n    ')])).toBe(false);
   });
 
-  it(`inserting ${BULK_LINES} or more lines at once is bulk (paste, AI completion, reload)`, () => {
+  it(`one change inserting ${PASTE_LINES} or more lines is bulk (paste, AI completion)`, () => {
+    expect(isBulkEdit([edit(3, 3, 'a\nb\nc\n')])).toBe(true);
     expect(isBulkEdit([edit(3, 3, 'a\n'.repeat(BULK_LINES))])).toBe(true);
-    expect(isBulkEdit([edit(3, 3, 'a\n'.repeat(BULK_LINES - 1))])).toBe(false);
+  });
+
+  it('Enter between auto-closed braces (two newlines) is still typing', () => {
+    expect(isBulkEdit([edit(3, 3, '\n    \n')])).toBe(false);
+  });
+
+  it(`small edits adding up to ${BULK_LINES} lines in one event are bulk (reload, replace-all)`, () => {
+    const edits = Array.from({ length: 5 }, (_, i) => edit(i * 10, i * 10, 'a\nb\n'));
+    expect(isBulkEdit(edits)).toBe(true);
   });
 
   it(`replacing or deleting ${BULK_LINES} or more lines at once is bulk`, () => {

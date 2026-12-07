@@ -34,4 +34,10 @@ describe('summarizeChange', () => {
     expect(r.changedLines).toBeGreaterThanOrEqual(1);
     expect(r.addedLines.has(2)).toBe(true);
   });
+
+  it('adding after a last line without a newline does not mark that line as changed', () => {
+    const r = summarizeChange('function a() {\n  x();\n}', 'function a() {\n  x();\n}\nfoo();');
+    expect(r.changedLines).toBe(1);
+    expect([...r.addedLines]).toEqual([3]);
+  });
 });

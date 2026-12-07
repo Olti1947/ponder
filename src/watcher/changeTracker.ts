@@ -1,10 +1,21 @@
 import * as vscode from 'vscode';
 import { readSettings, SECTION } from '../config';
+import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
 import { EditRange, isBulkEdit, linesAfterEdit } from './editInfo';
 import { summarizeChange } from './lineDiff';
-import { completedBlock, isMidEdit, LineRange } from './syntaxHeuristics';
-import { cooldownLeftMs, Decision, gate, INITIAL_STATE, judgeChange, PolicyState, recordQuestion } from './triggerPolicy';
+import { blockOpenAtEnd, completedBlock, isMidEdit, LineRange } from './syntaxHeuristics';
+import {
+  cooldownLeftMs,
+  Decision,
+  gate,
+  INITIAL_STATE,
+  judgeChange,
+  PolicyState,
+  recordOffer,
+  recordQuestion,
+  SkipReason,
+} from './triggerPolicy';
 
 /** Editors Ponder watches: real files, unsaved files, remote files. Not output panels, diffs or git views. */
 const WATCHED_SCHEMES = new Set(['file', 'untitled', 'vscode-remote']);
@@ -18,6 +29,9 @@ const BLOCK_SYMBOLS = new Set([
   vscode.SymbolKind.Interface,
   vscode.SymbolKind.Enum,
 ]);
+
+/** Skips that are expected all the time; logged at debug level so the channel stays readable. */
+const QUIET_SKIPS = new Set<SkipReason>(['typing', 'not-code', 'disabled', 'language', 'excluded', 'too-large', 'debugging']);
 
 /** A slow language server must not hold up the decision. */
 const SYMBOL_TIMEOUT_MS = 1_500;
@@ -54,7 +68,11 @@ export class ChangeTracker implements vscode.Disposable {
       vscode.workspace.onDidCloseTextDocument((doc) => this.untrack(doc)),
       vscode.workspace.onDidChangeTextDocument((e) => this.onEdit(e)),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration(`${SECTION}.enabled`)) this.onEnabledChanged();
+        if (e.affectsConfiguration(`${SECTION}.enabled`)) this.checkPending();
+      }),
+      // Edits made while debugging were skipped; look at them once the session ends.
+      vscode.debug.onDidTerminateDebugSession(() => {
+        if (vscode.debug.activeDebugSession === undefined) this.checkPending();
       }),
     ];
   }
@@ -98,7 +116,8 @@ export class ChangeTracker implements vscode.Disposable {
     if (settings.enabled) this.schedule(watch, settings.timing.pauseMs);
   }
 
-  private onEnabledChanged(): void {
+  /** Schedules a check for every file with edits no check has looked at yet. */
+  private checkPending(): void {
     const settings = readSettings();
     if (!settings.enabled) return;
     for (const watch of this.files.values()) {
@@ -136,12 +155,11 @@ export class ChangeTracker implements vscode.Disposable {
       now,
     );
     if (gated) {
-      if (gated.analyze === false && gated.reason === 'typing') {
+      if (gated.action === 'skip' && gated.reason === 'typing') {
         // The pause setting may have grown since the timer started: wait out the rest.
         this.schedule(watch, timing.pauseMs - (now - watch.lastEditAt));
-      } else if (gated.analyze === false && gated.reason === 'cooldown') {
-        // Look again when the cooldown ends, so a change made during it isn't lost.
-        this.schedule(watch, cooldownLeftMs(this.state, timing, now) + COOLDOWN_MARGIN_MS);
+      } else if (gated.action === 'skip' && gated.reason === 'cooldown') {
+        this.retryAfterCooldown(watch, timing, now);
       }
       this.report(doc, gated);
       return;
@@ -153,28 +171,53 @@ export class ChangeTracker implements vscode.Disposable {
     const midEdit = isMidEdit(text, doc.languageId) || hasErrorOnLines(doc.uri, watch.lastEditLines);
 
     // Symbols cost a language-server round trip: only ask when they could change the answer.
+    const block = { text, languageId: doc.languageId, addedLines: change.addedLines };
     let completed = false;
+    let decidedAt = now;
     if (change.changedLines > 0 && !midEdit && change.changedLines < timing.minChangedLines) {
       const symbolRanges = await blockSymbolRanges(doc.uri);
-      if (doc.version !== version) return; // typed again meanwhile; that edit scheduled a new check
-      completed = completedBlock({ text, languageId: doc.languageId, addedLines: change.addedLines, symbolRanges });
+      // The world may have moved on during the lookup.
+      if (doc.isClosed || this.files.get(key(doc)) !== watch) return;
+      if (doc.version !== version) return; // typed again; that edit scheduled a new check
+      decidedAt = Date.now();
+      // Another file may have used the cooldown meanwhile: the state is shared.
+      if (cooldownLeftMs(this.state, timing, decidedAt) > 0) {
+        this.retryAfterCooldown(watch, timing, decidedAt);
+        this.report(doc, { action: 'skip', reason: 'cooldown', detail: 'another file was analyzed meanwhile' });
+        return;
+      }
+      completed = completedBlock({ ...block, symbolRanges });
     }
 
-    const decision = judgeChange({ changedLines: change.changedLines, completedBlock: completed, midEdit }, timing);
+    const decision = judgeChange(
+      { changedLines: change.changedLines, completedBlock: completed, midEdit, openBlockAtEnd: blockOpenAtEnd(block) },
+      timing,
+      this.state,
+      decidedAt,
+    );
     this.report(doc, decision);
-    if (decision.analyze) {
+    if (decision.action === 'analyze') {
       watch.baseline = text;
       watch.pending = false;
       // Until step 3 shows real questions, every "would analyze" counts as one for the cooldown.
-      this.state = recordQuestion(this.state, now);
+      this.state = recordQuestion(this.state, decidedAt);
+    } else if (decision.action === 'offer') {
+      // Step 4 shows "Ready for a question?"; accepting it will analyze and start the cooldown.
+      // Until then the change stays pending, and an ignored offer costs nothing.
+      this.state = recordOffer(this.state, decidedAt);
     }
+  }
+
+  /** Look again when the cooldown ends, so a change made during it isn't lost. */
+  private retryAfterCooldown(watch: FileWatch, timing: Timing, now: number): void {
+    this.schedule(watch, cooldownLeftMs(this.state, timing, now) + COOLDOWN_MARGIN_MS);
   }
 
   private report(doc: vscode.TextDocument, d: Decision): void {
     const name = vscode.workspace.asRelativePath(doc.uri);
-    if (d.analyze) {
-      this.log.info(`would analyze ${name}: ${d.detail}`);
-    } else if (d.reason === 'typing' || d.reason === 'not-code' || d.reason === 'disabled') {
+    if (d.action !== 'skip') {
+      this.log.info(`would ${d.action} ${name}: ${d.detail}`);
+    } else if (QUIET_SKIPS.has(d.reason)) {
       this.log.debug(`skip ${name}: ${d.reason} (${d.detail})`);
     } else {
       this.log.info(`skip ${name}: ${d.reason} (${d.detail})`);
@@ -213,8 +256,11 @@ async function blockSymbolRanges(uri: vscode.Uri): Promise<LineRange[]> {
   const request = Promise.resolve(
     vscode.commands.executeCommand<Sym[] | undefined>('vscode.executeDocumentSymbolProvider', uri),
   ).catch(() => undefined);
-  const timeout = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), SYMBOL_TIMEOUT_MS));
-  const symbols = (await Promise.race([request, timeout])) ?? [];
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), SYMBOL_TIMEOUT_MS);
+  });
+  const symbols = (await Promise.race([request, timeout]).finally(() => clearTimeout(timer))) ?? [];
 
   const out: LineRange[] = [];
   const visit = (s: Sym) => {

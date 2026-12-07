@@ -9,6 +9,11 @@ export interface EditRange {
 
 /** A change event touching this many lines, or made of this many edits, wasn't typed by hand. */
 export const BULK_LINES = 10;
+/**
+ * One change inserting this many lines is a paste or an accepted completion. Typing inserts
+ * at most two at once (Enter between auto-closed braces). Multi-line snippets count too.
+ */
+export const PASTE_LINES = 3;
 
 const newlines = (s: string) => s.split('\n').length - 1;
 
@@ -34,6 +39,7 @@ export function linesAfterEdit(edits: readonly EditRange[]): number[] {
  */
 export function isBulkEdit(edits: readonly EditRange[]): boolean {
   if (edits.length >= BULK_LINES) return true;
+  if (edits.some((e) => newlines(e.text) >= PASTE_LINES)) return true;
   const lines = edits.reduce((sum, e) => sum + Math.max(newlines(e.text), e.endLine - e.startLine), 0);
   return lines >= BULK_LINES;
 }
