@@ -28,6 +28,10 @@ const DASH_COMMENT = new Set(['lua', 'sql', 'haskell', 'elm', 'ada']);
 const NO_SINGLE_QUOTE_STRINGS = new Set(['rust', 'haskell', 'ocaml', 'fsharp', 'elm', 'clojure', 'lisp', 'scheme']);
 /** Blocks are opened by a trailing `:` and closed by dedenting. */
 const INDENT_BLOCKS = new Set(['python', 'nim', 'cython']);
+/** Case patterns (`a)`) and `${#x}` defeat bracket counting here, so these are never judged mid-edit by brackets. */
+const NO_BRACKET_CHECK = new Set(['shellscript', 'bat']);
+/** A character literal: `'x'`, `'\n'`, `'\''`, `'\u{7B}'`. */
+const CHAR_LITERAL = /'(?:\\u\{[0-9a-fA-F]+\}|\\.|[^\\'\n])'/y;
 
 const OPENERS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
@@ -108,6 +112,16 @@ function scan(text: string, languageId: string): Scan {
       i++;
       continue;
     }
+    if (c === "'" && !singleQuotes) {
+      // A lifetime or prime (`'a`, `x'`) is skipped as code; a character literal like `'{'` as a whole.
+      CHAR_LITERAL.lastIndex = i;
+      const literal = CHAR_LITERAL.exec(text);
+      if (literal) {
+        i += literal[0].length - 1;
+        lastCode[line] = c;
+      }
+      continue;
+    }
     if (c === '"' || c === '`' || (c === "'" && singleQuotes)) {
       quote = c !== '`' && text.startsWith(c.repeat(3), i) ? c.repeat(3) : c;
       mode = 'string';
@@ -122,6 +136,7 @@ function scan(text: string, languageId: string): Scan {
 
 /** Unbalanced or mismatched brackets: the learner is most likely still typing. */
 export function isMidEdit(text: string, languageId: string): boolean {
+  if (NO_BRACKET_CHECK.has(languageId)) return false;
   const stack: string[] = [];
   for (const { ch } of scan(text, languageId).brackets) {
     const opener = OPENERS[ch];
@@ -142,24 +157,46 @@ export interface BlockInput {
 
 /**
  * Did the change finish a function, class, loop or other block? True if the learner wrote
- * the last line of a symbol, a multi-line `{…}` block, or an indented block that has ended.
+ * the last line of a symbol or a multi-line `{…}` block, or an indented block that has ended.
+ * The block needs a body: `foo() {` plus the `}` the editor adds is an empty block, not a finished one.
  */
 export function completedBlock({ text, languageId, addedLines, symbolRanges }: BlockInput): boolean {
   if (addedLines.size === 0) return false;
-  if (symbolRanges.some((r) => r.end > r.start && addedLines.has(r.end))) return true;
-
+  const lines = text.split('\n');
   const { brackets, lastCode } = scan(text, languageId);
-  if (braceBlockAdded(brackets, addedLines)) return true;
-  return INDENT_BLOCKS.has(languageId) && indentBlockAdded(text.split('\n'), lastCode, addedLines);
+
+  if (INDENT_BLOCKS.has(languageId)) {
+    // Symbols end on the last body line here, so they can't tell a finished block from one
+    // still being typed. Only a dedent can.
+    return indentBlockAdded(lines, lastCode, addedLines);
+  }
+  if (symbolRanges.some((r) => r.end > r.start && addedLines.has(r.end) && hasBody(lines, r.start, r.end))) return true;
+  return braceBlockAdded(lines, brackets, addedLines);
 }
 
-function braceBlockAdded(brackets: Bracket[], addedLines: ReadonlySet<number>): boolean {
+/** A line after `start`, up to `end`, with more than whitespace and closing brackets. */
+function hasBody(lines: string[], start: number, end: number): boolean {
+  for (let i = start + 1; i <= end; i++) {
+    if (!/^[\s)\]};,]*$/.test(lines[i] ?? '')) return true;
+  }
+  return false;
+}
+
+function braceBlockAdded(lines: string[], brackets: Bracket[], addedLines: ReadonlySet<number>): boolean {
   const open: Bracket[] = [];
   for (const b of brackets) {
     if (b.ch === '{') open.push(b);
     else if (b.ch === '}') {
       const start = open.pop();
-      if (start && b.line > start.line && addedLines.has(start.line) && addedLines.has(b.line)) return true;
+      if (
+        start &&
+        b.line > start.line &&
+        addedLines.has(start.line) &&
+        addedLines.has(b.line) &&
+        hasBody(lines, start.line, b.line)
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -173,14 +210,18 @@ function indentBlockAdded(lines: string[], lastCode: string[], addedLines: Reado
     if (lastCode[header] !== ':') continue;
     const headerIndent = indent(lines[header]);
     let lastBody = -1;
-    let j = header + 1;
-    for (; j < lines.length; j++) {
+    let dedented = false;
+    for (let j = header + 1; j < lines.length; j++) {
       if (blank(lines[j])) continue;
-      if (indent(lines[j]) <= headerIndent) break;
+      if (indent(lines[j]) <= headerIndent) {
+        dedented = true;
+        break;
+      }
       lastBody = j;
     }
-    // Needs a body, and the block's last line must be new: then the block was just finished.
-    if (lastBody !== -1 && addedLines.has(lastBody)) return true;
+    // Needs a body whose last line is new, and code after it at the header's level or less.
+    // At the end of the file the learner may still be adding to the block, so it doesn't count.
+    if (dedented && lastBody !== -1 && addedLines.has(lastBody)) return true;
   }
   return false;
 }

@@ -1,8 +1,10 @@
 import * as vscode from 'vscode';
-import { readSettings } from '../config';
+import { readSettings, SECTION } from '../config';
+import { toPathGlob } from '../context/exclusions';
+import { EditRange, isBulkEdit, linesAfterEdit } from './editInfo';
 import { summarizeChange } from './lineDiff';
 import { completedBlock, isMidEdit, LineRange } from './syntaxHeuristics';
-import { Decision, gate, INITIAL_STATE, judgeChange, PolicyState, recordQuestion } from './triggerPolicy';
+import { cooldownLeftMs, Decision, gate, INITIAL_STATE, judgeChange, PolicyState, recordQuestion } from './triggerPolicy';
 
 /** Editors Ponder watches: real files, unsaved files, remote files. Not output panels, diffs or git views. */
 const WATCHED_SCHEMES = new Set(['file', 'untitled', 'vscode-remote']);
@@ -21,12 +23,19 @@ const BLOCK_SYMBOLS = new Set([
 const SYMBOL_TIMEOUT_MS = 1_500;
 
 interface FileWatch {
-  /** The text at the last analysis (or when the file was opened). */
+  doc: vscode.TextDocument;
+  /** The text at the last analysis, when the file was opened, or after a bulk edit. */
   baseline: string;
+  /** Hand-typed edits since the baseline that no check has looked at yet. */
+  pending: boolean;
   timer?: NodeJS.Timeout;
   lastEditAt: number;
-  lastEditLine: number;
+  /** Lines the last edit ended on, after the edit. */
+  lastEditLines: number[];
 }
+
+/** Fire just after the cooldown ends, not just before it. */
+const COOLDOWN_MARGIN_MS = 250;
 
 /**
  * Watches edits and, after each pause, asks the trigger policy whether Ponder would analyze
@@ -44,12 +53,15 @@ export class ChangeTracker implements vscode.Disposable {
       vscode.workspace.onDidOpenTextDocument((doc) => this.track(doc)),
       vscode.workspace.onDidCloseTextDocument((doc) => this.untrack(doc)),
       vscode.workspace.onDidChangeTextDocument((e) => this.onEdit(e)),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(`${SECTION}.enabled`)) this.onEnabledChanged();
+      }),
     ];
   }
 
   private track(doc: vscode.TextDocument): void {
     if (!WATCHED_SCHEMES.has(doc.uri.scheme) || this.files.has(key(doc))) return;
-    this.files.set(key(doc), { baseline: doc.getText(), lastEditAt: 0, lastEditLine: 0 });
+    this.files.set(key(doc), { doc, baseline: doc.getText(), pending: false, lastEditAt: 0, lastEditLines: [] });
   }
 
   private untrack(doc: vscode.TextDocument): void {
@@ -61,22 +73,49 @@ export class ChangeTracker implements vscode.Disposable {
     if (e.contentChanges.length === 0) return;
     const watch = this.files.get(key(e.document));
     if (!watch) return;
+    watch.doc = e.document;
+
+    const edits: EditRange[] = e.contentChanges.map((c) => ({
+      startLine: c.range.start.line,
+      endLine: c.range.end.line,
+      text: c.text,
+    }));
+    if (isBulkEdit(edits)) {
+      // Not typed by hand (paste, AI completion, reload, formatter): restart from here, so it
+      // never counts as the learner's change. Hand edits before it are folded in too.
+      watch.baseline = e.document.getText();
+      watch.pending = false;
+      clearTimeout(watch.timer);
+      this.log.debug(`baseline reset ${vscode.workspace.asRelativePath(e.document.uri)}: bulk edit, not counted`);
+      return;
+    }
+
     watch.lastEditAt = Date.now();
-    watch.lastEditLine = e.contentChanges[0].range.start.line;
-    // While Ponder is off, edits only accumulate against the baseline; nothing is scheduled.
+    watch.lastEditLines = linesAfterEdit(edits);
+    watch.pending = true;
+    // While Ponder is off, edits only accumulate; turning it on schedules a check.
     const settings = readSettings();
-    if (settings.enabled) this.schedule(e.document, watch, settings.timing.pauseMs);
+    if (settings.enabled) this.schedule(watch, settings.timing.pauseMs);
   }
 
-  private schedule(doc: vscode.TextDocument, watch: FileWatch, delayMs: number): void {
+  private onEnabledChanged(): void {
+    const settings = readSettings();
+    if (!settings.enabled) return;
+    for (const watch of this.files.values()) {
+      if (watch.pending) this.schedule(watch, settings.timing.pauseMs);
+    }
+  }
+
+  private schedule(watch: FileWatch, delayMs: number): void {
     clearTimeout(watch.timer);
     watch.timer = setTimeout(() => {
       watch.timer = undefined;
-      this.onPause(doc, watch).catch((err: unknown) => this.log.error(`Ponder: pause check failed: ${String(err)}`));
+      this.onPause(watch).catch((err: unknown) => this.log.error(`Ponder: pause check failed: ${String(err)}`));
     }, delayMs);
   }
 
-  private async onPause(doc: vscode.TextDocument, watch: FileWatch): Promise<void> {
+  private async onPause(watch: FileWatch): Promise<void> {
+    const { doc } = watch;
     if (doc.isClosed || this.files.get(key(doc)) !== watch) return;
     const settings = readSettings();
     const { timing } = settings;
@@ -97,9 +136,12 @@ export class ChangeTracker implements vscode.Disposable {
       now,
     );
     if (gated) {
-      // The pause setting may have grown since the timer started: wait out the rest.
       if (gated.analyze === false && gated.reason === 'typing') {
-        this.schedule(doc, watch, timing.pauseMs - (now - watch.lastEditAt));
+        // The pause setting may have grown since the timer started: wait out the rest.
+        this.schedule(watch, timing.pauseMs - (now - watch.lastEditAt));
+      } else if (gated.analyze === false && gated.reason === 'cooldown') {
+        // Look again when the cooldown ends, so a change made during it isn't lost.
+        this.schedule(watch, cooldownLeftMs(this.state, timing, now) + COOLDOWN_MARGIN_MS);
       }
       this.report(doc, gated);
       return;
@@ -108,7 +150,7 @@ export class ChangeTracker implements vscode.Disposable {
     const version = doc.version;
     const text = doc.getText();
     const change = summarizeChange(watch.baseline, text);
-    const midEdit = isMidEdit(text, doc.languageId) || hasErrorOnLine(doc.uri, watch.lastEditLine);
+    const midEdit = isMidEdit(text, doc.languageId) || hasErrorOnLines(doc.uri, watch.lastEditLines);
 
     // Symbols cost a language-server round trip: only ask when they could change the answer.
     let completed = false;
@@ -122,6 +164,7 @@ export class ChangeTracker implements vscode.Disposable {
     this.report(doc, decision);
     if (decision.analyze) {
       watch.baseline = text;
+      watch.pending = false;
       // Until step 3 shows real questions, every "would analyze" counts as one for the cooldown.
       this.state = recordQuestion(this.state, now);
     }
@@ -147,15 +190,22 @@ export class ChangeTracker implements vscode.Disposable {
 
 const key = (doc: vscode.TextDocument) => doc.uri.toString();
 
-/** A pattern without `/` (e.g. `.env*`) matches the file name in any folder. */
 function isExcluded(doc: vscode.TextDocument, globs: readonly string[]): boolean {
-  return globs.some((g) => vscode.languages.match({ pattern: g.includes('/') ? g : `**/${g}` }, doc) > 0);
+  return globs.some((g) => vscode.languages.match({ pattern: toPathGlob(g) }, doc) > 0);
 }
 
-function hasErrorOnLine(uri: vscode.Uri, line: number): boolean {
+/**
+ * An error where the learner just typed means they are mid-edit. Errors elsewhere (say, a
+ * type error they can't fix yet) don't block Ponder.
+ */
+function hasErrorOnLines(uri: vscode.Uri, lines: readonly number[]): boolean {
   return vscode.languages
     .getDiagnostics(uri)
-    .some((d) => d.severity === vscode.DiagnosticSeverity.Error && d.range.start.line <= line && d.range.end.line >= line);
+    .some(
+      (d) =>
+        d.severity === vscode.DiagnosticSeverity.Error &&
+        lines.some((line) => d.range.start.line <= line && d.range.end.line >= line),
+    );
 }
 
 async function blockSymbolRanges(uri: vscode.Uri): Promise<LineRange[]> {
