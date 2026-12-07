@@ -8,10 +8,24 @@ export function readSettings(): PonderSettings {
   return normalizeSettings({
     enabled: cfg.get('enabled'),
     frequency: cfg.get('frequency'),
+    pauseSeconds: explicitValue(cfg, 'pauseSeconds'),
+    minChangedLines: explicitValue(cfg, 'minChangedLines'),
+    cooldownMinutes: explicitValue(cfg, 'cooldownMinutes'),
     provider: cfg.get('provider'),
     models: cfg.get('models'),
     compatibleBaseUrl: cfg.get('openaiCompatible.baseUrl'),
+    languages: cfg.get('languages'),
+    excludeGlobs: cfg.get('excludeGlobs'),
   });
+}
+
+/**
+ * The value the user set, ignoring the package.json default. Timing settings override the
+ * frequency preset only when set, so `get()` (which falls back to the default) won't do.
+ */
+function explicitValue(cfg: vscode.WorkspaceConfiguration, key: string): unknown {
+  const i = cfg.inspect(key);
+  return i?.workspaceValue ?? i?.globalValue;
 }
 
 /**

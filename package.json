@@ -39,6 +39,11 @@
         "command": "ponder.clearApiKey",
         "title": "Clear API key",
         "category": "Ponder"
+      },
+      {
+        "command": "ponder.showLog",
+        "title": "Show log",
+        "category": "Ponder"
       }
     ],
     "configuration": {
@@ -62,7 +67,40 @@
             "More often, after smaller changes."
           ],
           "default": "medium",
-          "description": "How often Ponder asks questions."
+          "markdownDescription": "How often Ponder asks questions. Sets the pause, minimum change and cooldown below, unless you set those yourself.\n\n| | Pause | Min. changed lines | Cooldown |\n|---|---|---|---|\n| Low | 12 s | 10 | 6 min |\n| Medium | 8 s | 5 | 3 min |\n| High | 5 s | 3 | 1.5 min |"
+        },
+        "ponder.pauseSeconds": {
+          "type": "number",
+          "default": 8,
+          "minimum": 1,
+          "maximum": 120,
+          "markdownDescription": "Seconds without typing before Ponder considers asking. Overrides the `#ponder.frequency#` preset when set."
+        },
+        "ponder.minChangedLines": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 1,
+          "maximum": 500,
+          "markdownDescription": "Lines you need to change since the last question before Ponder considers asking, unless you finished a function, class or loop. Overrides the `#ponder.frequency#` preset when set."
+        },
+        "ponder.cooldownMinutes": {
+          "type": "number",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 120,
+          "markdownDescription": "Minimum minutes between two questions. Doubles after you dismiss 3 questions in a row. Overrides the `#ponder.frequency#` preset when set."
+        },
+        "ponder.languages": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "Language IDs Ponder watches, e.g. `[\"python\", \"java\"]`. Empty means all programming languages."
+        },
+        "ponder.excludeGlobs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "markdownDescription": "Extra files Ponder never looks at or sends, e.g. `**/generated/**`. `.env*` and `**/secrets/**` are always excluded. A pattern without `/` matches the file name in any folder."
         },
         "ponder.provider": {
           "type": "string",
@@ -94,12 +132,30 @@
           "scope": "machine",
           "markdownDescription": "Model ID per provider, so switching providers also switches the model. Leave a provider out to use its default.",
           "properties": {
-            "copilot": { "type": "string", "description": "Copilot model family, e.g. gpt-4.1." },
-            "anthropic": { "type": "string", "description": "Anthropic model ID." },
-            "openai": { "type": "string", "description": "OpenAI model ID, e.g. gpt-4.1-mini." },
-            "gemini": { "type": "string", "description": "Gemini model ID." },
-            "deepseek": { "type": "string", "description": "DeepSeek model ID, e.g. deepseek-chat." },
-            "openaiCompatible": { "type": "string", "description": "Model name on your endpoint, e.g. llama3.1 for Ollama." }
+            "copilot": {
+              "type": "string",
+              "description": "Copilot model family, e.g. gpt-4.1."
+            },
+            "anthropic": {
+              "type": "string",
+              "description": "Anthropic model ID."
+            },
+            "openai": {
+              "type": "string",
+              "description": "OpenAI model ID, e.g. gpt-4.1-mini."
+            },
+            "gemini": {
+              "type": "string",
+              "description": "Gemini model ID."
+            },
+            "deepseek": {
+              "type": "string",
+              "description": "DeepSeek model ID, e.g. deepseek-chat."
+            },
+            "openaiCompatible": {
+              "type": "string",
+              "description": "Model name on your endpoint, e.g. llama3.1 for Ollama."
+            }
           },
           "additionalProperties": false
         },
@@ -127,5 +183,8 @@
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "diff": "^9.0.0"
   }
 }

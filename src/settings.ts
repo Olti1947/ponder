@@ -7,14 +7,42 @@ export type ProviderSetting = 'auto' | ProviderId;
 /** Model ID per provider. A missing entry means the provider's default model. */
 export type ModelMap = Partial<Record<ProviderId, string>>;
 
+/** When Ponder may consider asking. Comes from the frequency preset plus explicit overrides. */
+export interface Timing {
+  /** No typing for this long counts as a pause. */
+  pauseMs: number;
+  /** Changed lines since the last analysis needed, unless a block was completed. */
+  minChangedLines: number;
+  /** Minimum gap between two questions. */
+  cooldownMs: number;
+}
+
 export interface PonderSettings {
   enabled: boolean;
   frequency: Frequency;
+  timing: Timing;
   provider: ProviderSetting;
   models: ModelMap;
   /** Empty when unset or not a valid http(s) URL. */
   compatibleBaseUrl: string;
+  /** VS Code language IDs Ponder watches. Empty = all. */
+  languages: string[];
+  /** Globs for files Ponder never looks at: the built-in ones plus the user's. */
+  excludeGlobs: string[];
 }
+
+/** `medium` is SPEC §5. The individual settings override these when the user sets them. */
+export const FREQUENCY_PRESETS: Readonly<Record<Frequency, Timing>> = {
+  low: { pauseMs: 12_000, minChangedLines: 10, cooldownMs: 6 * 60_000 },
+  medium: { pauseMs: 8_000, minChangedLines: 5, cooldownMs: 3 * 60_000 },
+  high: { pauseMs: 5_000, minChangedLines: 3, cooldownMs: 90_000 },
+};
+
+/**
+ * Always excluded, whatever `ponder.excludeGlobs` says, so a cloned repository's workspace
+ * settings can't switch off the protection for secrets.
+ */
+export const DEFAULT_EXCLUDE_GLOBS: readonly string[] = ['.env*', '**/secrets/**'];
 
 const FREQUENCIES: readonly Frequency[] = ['low', 'medium', 'high'];
 const PROVIDER_SETTINGS: readonly ProviderSetting[] = ['auto', ...PROVIDER_IDS];
@@ -27,17 +55,42 @@ const PROVIDER_SETTINGS: readonly ProviderSetting[] = ['auto', ...PROVIDER_IDS];
 export function normalizeSettings(raw: {
   enabled?: unknown;
   frequency?: unknown;
+  /** Only values the user set explicitly; `undefined` means "use the preset". */
+  pauseSeconds?: unknown;
+  minChangedLines?: unknown;
+  cooldownMinutes?: unknown;
   provider?: unknown;
   models?: unknown;
   compatibleBaseUrl?: unknown;
+  languages?: unknown;
+  excludeGlobs?: unknown;
 }): PonderSettings {
+  const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
+  const preset = FREQUENCY_PRESETS[frequency];
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
-    frequency: FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium',
+    frequency,
+    timing: {
+      pauseMs: inRange(raw.pauseSeconds, 1, 120) ? raw.pauseSeconds * 1000 : preset.pauseMs,
+      minChangedLines: inRange(raw.minChangedLines, 1, 500) ? Math.round(raw.minChangedLines) : preset.minChangedLines,
+      cooldownMs: inRange(raw.cooldownMinutes, 0, 120) ? raw.cooldownMinutes * 60_000 : preset.cooldownMs,
+    },
     provider: PROVIDER_SETTINGS.includes(raw.provider as ProviderSetting) ? (raw.provider as ProviderSetting) : 'auto',
     models: normalizeModels(raw.models),
     compatibleBaseUrl: normalizeBaseUrl(raw.compatibleBaseUrl),
+    languages: stringList(raw.languages) ?? [],
+    excludeGlobs: [...new Set([...DEFAULT_EXCLUDE_GLOBS, ...(stringList(raw.excludeGlobs) ?? [])])],
   };
+}
+
+function inRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+/** Trimmed non-empty strings, or undefined if `raw` isn't an array. */
+function stringList(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.filter((v): v is string => typeof v === 'string' && v.trim() !== '').map((v) => v.trim());
 }
 
 /** The model configured for `id`, or '' for the provider's default. */
