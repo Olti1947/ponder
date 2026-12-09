@@ -17,6 +17,12 @@ export interface ProviderInfo {
   /** Endpoint for the fetch-based OpenAI-compatible adapter only; Anthropic (SDK) and Copilot (vscode.lm) know their own. Custom endpoints use `ponder.openaiCompatible.baseUrl`. */
   baseUrl?: string;
   keyPlaceholder?: string;
+  /**
+   * The model used when `ponder.models` has none for this provider: a small, cheap one, since
+   * a question needs little reasoning. Copilot picks from what the learner's plan offers, and a
+   * custom endpoint has no sensible default, so neither has one.
+   */
+  defaultModel?: string;
   /** Returns an error for a trimmed, non-empty, space-free key, or undefined if it looks valid. */
   checkKey?: (key: string) => string | undefined;
 }
@@ -29,6 +35,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
   anthropic: {
     label: 'Anthropic (Claude)',
     destination: 'Your code is sent to Anthropic.',
+    defaultModel: 'claude-haiku-5-5',
     keyPlaceholder: 'sk-ant-…',
     checkKey: (k) =>
       !k.startsWith('sk-ant-') ? 'Anthropic keys start with "sk-ant-".' : k.length < 30 ? 'That key looks too short.' : undefined,
@@ -37,6 +44,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     label: 'OpenAI',
     destination: 'Your code is sent to OpenAI.',
     baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-5-nano',
     keyPlaceholder: 'sk-…',
     checkKey: (k) =>
       k.startsWith('sk-ant-')
@@ -51,6 +59,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     label: 'Google Gemini',
     destination: 'Your code is sent to Google.',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    defaultModel: 'gemini-3.5-flash-lite',
     keyPlaceholder: 'AIza…',
     checkKey: (k) =>
       !k.startsWith('AIza') ? 'Gemini API keys start with "AIza".' : k.length < 35 ? 'That key looks too short.' : undefined,
@@ -59,6 +68,7 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     label: 'DeepSeek',
     destination: "Your code is sent to DeepSeek. DeepSeek's privacy policy says data is stored on servers in China.",
     baseUrl: 'https://api.deepseek.com',
+    defaultModel: 'deepseek-v4-flash',
     keyPlaceholder: 'sk-…',
     checkKey: (k) =>
       k.startsWith('sk-ant-')

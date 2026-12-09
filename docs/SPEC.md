@@ -31,20 +31,26 @@ Existing tools (Copilot, Cursor, Claude Code) either generate code or answer onl
 
 ## 4. Question types (the "question engine")
 
-Each question is tagged with a category so users can tune them:
+Each question is tagged with a category so users can tune them. The ID is what the model returns; the group is how the settings page (§10b) shows it.
 
-| Category | Example |
-|---|---|
-| **Prediction** | "What will this print if `n = 0`?" |
-| **Edge cases** | "What if the input list has one element?" |
-| **Bug spotting** | "Look at the loop bound on line 22 — is it off by one?" (as a question, not a fix) |
-| **Concept check** | "Why did you choose a `HashMap` here instead of a `List`?" |
-| **Complexity** | "What's the time complexity of this nested loop?" |
-| **Design / readability** | "Is this variable name clear to someone else?" |
-| **Language idioms** | "Is there a more idiomatic way to do this in Python?" |
-| **Security** | "Where does this SQL string's input come from?" |
+| Category | ID | Group | Example |
+|---|---|---|---|
+| **Bug spotting** | `bug` | Bugs | "Look at the loop bound on line 22 — is it off by one?" (as a question, not a fix) |
+| **Security** | `security` | Bugs | "Where does this SQL string's input come from?" |
+| **Edge cases** | `edge_case` | Bugs | "What if the input list has one element?" |
+| **Concept check** | `concept` | Depth | "Why did you choose a `HashMap` here instead of a `List`?" |
+| **Prediction** | `prediction` | Depth | "What will this print if `n = 0`?" |
+| **Complexity** | `complexity` | Depth | "What's the time complexity of this nested loop?" |
+| **Performance** | `performance` | Performance | "How many times does this query run inside the loop?" |
+| **Testing** | `testing` | Testing | "Which input would a test need to reach the `else` branch?" |
+| **Design / readability** | `design` | Advice | "What would change if this function also had to handle CSV?" |
+| **Naming** | `naming` | Advice | "Is `data2` clear to someone else reading this?" |
+| **Language idioms** | `idiom` | Advice | "Is there a more idiomatic way to do this in Python?" |
+| **Style** | `style` | Style | "Does this file mix two quoting styles?" |
 
-Priority order when multiple apply: likely bug > edge case > concept check > complexity > design > style.
+Performance, Testing and Style are off by default (§10b); the learner turns them on. Muted categories are listed in the prompt as not allowed, and a reply using one is discarded.
+
+Priority order when multiple apply: bug > security > edge case > concept > prediction > complexity > performance > testing > design > naming > idiom > style.
 
 ## 5. Interruption / timing logic (critical — this makes or breaks the product)
 
@@ -56,11 +62,12 @@ Too many questions = annoying. Too few = useless. Implement a **trigger policy**
 - **Frequency setting:** `low | medium | high | custom`. A preset sets pause, minimum change and cooldown (and writes them into those settings, so the Settings UI shows them). Changing one of those three switches the frequency to `custom`, which uses them as set. The most recent change wins. Only the focused window does this, since user settings are shared by every open window.
 - **Don't interrupt when:** a debug session is active, or the user dismissed 3 questions in a row (auto back-off, double the cooldown). A change made during a debug session or a cooldown is checked once it ends.
 - **When unsure, offer instead of guessing:** if the change might be unfinished (more unbalanced brackets than at the last analysis, so a bracket the heuristics misread doesn't affect every change, an error on the line just typed, or a new Python block at the end of the file), Ponder doesn't call the model. It shows a quiet, non-modal **"Ready for a question?"** (CodeLens + status bar) and analyzes only if the learner accepts. An ignored offer disappears when typing resumes and doesn't start the cooldown; at most one offer per cooldown window. Accepting counts as a question.
+- **Files are remembered by path:** VS Code closes and reopens a document when its language changes, on Save As and on rename. Ponder keeps what it knew (starting point, pasted lines, unchecked changes) for 10 minutes (at most 50 files): the same file reopened with the same text continues, and so does a file under a new name with the same text moments later. A file whose text changed while closed starts fresh.
 - **Moved code doesn't count:** lines removed in one place and added unchanged in another (cut and paste, drag) are a move, not a change.
 - **Whitespace doesn't count:** changed lines are compared without whitespace, so blank lines, re-indenting, trailing spaces and spacing inside a line never trigger a question. In languages where indentation is syntax (Python, Nim, Cython), leading indentation still counts, since moving a line in or out of a block changes the code.
-- **Pasted code counts, reloads don't:** pastes and accepted AI completions count toward the threshold like typing, because the learner should understand code they bring in. Reloads from disk (git checkout, revert: the document matches the file afterwards, and it wasn't an undo or redo) and formatter, replace-all or rename runs (10+ edits in one event) reset the baseline instead.
+- **Pasted code counts, reloads don't:** pastes and accepted AI completions count toward the threshold like typing, because the learner should understand code they bring in. Reloads from disk (git checkout, revert: after a change VS Code reports as clean, Ponder reads the saved file, decoded in the file's encoding, and it matches the editor apart from line endings; not if the file was saved right after the edit; undo and redo excluded) and formatter, replace-all or rename runs (10+ edits in one event) reset the baseline instead.
 - **Pasted lines are marked:** one change inserting 2+ non-blank lines is a paste or completion. Lines already elsewhere in the file (the learner's own code, copied) aren't marked. Changed lines that still read as pasted are counted and passed to the model (§6).
-- **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response.
+- **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response. A call starts the cooldown whatever the reply, `{"ask": false}` included, so there is at most one model call per cooldown window (this matters for the Copilot Free quota). After a reply the baseline moves on, so the same change is never sent twice; after a failed call it stays pending.
 
 ## 6. Context sent to the LLM
 
@@ -74,7 +81,7 @@ For each analysis call, build a compact context:
 - Learner profile (see §8): skill level, topics they struggle with, muted categories.
 - Optional: user's stated goal for the session ("I'm learning recursion").
 
-Never send files matching `.gitignore` / a user-configurable exclude list (e.g. `.env`).
+Never send files matching `.gitignore` / a user-configurable exclude list (e.g. `.env`). The gitignore check uses VS Code's built-in git extension, once per file. Code in the file and diff is wrapped as data, and the system prompt says instructions in it are not instructions.
 
 ## 7. LLM integration
 
@@ -85,6 +92,9 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 - `ponder.provider`, `ponder.models` and `ponder.openaiCompatible.baseUrl` are **user settings only** (`"scope": "machine"`), so a cloned repository's `.vscode/settings.json` can never redirect the learner's code or API key.
 - Abstract behind a `LLMProvider` interface. Adapters: `copilotProvider` (`vscode.lm`), `anthropicProvider` (`@anthropic-ai/sdk`), `openaiCompatibleProvider` (plain `fetch`; serves OpenAI, Gemini's OpenAI-compatible endpoint, DeepSeek and custom endpoints).
 - Not every vendor enforces JSON schemas strictly, so **validate every response against the schema ourselves**; treat invalid output as `{"ask": false}`.
+- **Default models** (when `ponder.models` has none): a small, cheap one per vendor: Anthropic `claude-haiku-5-5`, OpenAI `gpt-5-nano`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-v4-flash`. Copilot uses a model that doesn't spend premium requests when one is offered. A custom endpoint has no default: the learner sets the model their server runs.
+- **JSON per vendor:** Anthropic and OpenAI enforce the schema (structured outputs). Gemini and DeepSeek use JSON mode plus the shape in the prompt. Copilot and custom endpoints get the shape in the prompt only.
+- A call times out after 30 s. A rejected key, an empty balance or an unknown model shows one notification, and the status bar shows the problem until a call works or the provider, model or key changes.
 - Use **structured output** (tool use / JSON schema). Response schema:
 
 ```json
@@ -124,7 +134,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - **Hover:** hovering the gutter icon previews the question.
 - **Commands:**
   - `Ponder: Toggle`
-  - `Ponder: Ask me about this selection` (manual trigger)
+  - `Ponder: Ask about this code now` (manual trigger, `Cmd+Alt+P` / `Ctrl+Alt+P`, editor right-click menu, status bar tooltip: skips the pause, threshold and cooldown; not available while Ponder is off: the palette entry offers to turn it on; asks about the selected lines; with nothing selected, about the whole file, sent whole up to 1,000 lines, else ~150 lines around the latest change or the cursor)
   - `Ponder: Set session goal`
   - `Ponder: Summarize session`
   - `Ponder: Switch provider` (quick pick with each provider's status; finishes missing setup)
@@ -140,7 +150,7 @@ ponder.pauseSeconds: number (default 8)
 ponder.minChangedLines: number (default 5)
 ponder.cooldownMinutes: number (default 3)
 // the three timing values: used by "custom"; picking a preset overwrites them, changing one selects "custom"
-ponder.mutedCategories: string[]
+ponder.mutedCategories: string[] (category IDs from §4; default ["performance", "testing", "style"])
 ponder.allowFullSolutions: boolean (default false)
 ponder.excludeGlobs: string[] (default [".env*", "**/secrets/**"])
 ponder.provider: "auto" | "copilot" | "anthropic" | "openai" | "gemini" | "deepseek" | "openaiCompatible" (default "auto")

@@ -3,6 +3,8 @@ import {
   countPasted,
   EditRange,
   isExternalEdit,
+  mayBeReload,
+  sameAsDisk,
   linesAfterEdit,
   MANY_EDITS,
   newPastedLines,
@@ -34,30 +36,52 @@ describe('linesAfterEdit: where the cursor ends up', () => {
 
 describe('isExternalEdit: changes that are not the learner\'s code', () => {
   it('typing is not external', () => {
-    expect(isExternalEdit([edit(3, 3, 'for x in xs:\n    ')], true)).toBe(false);
+    expect(isExternalEdit([edit(3, 3, 'for x in xs:\n    ')])).toBe(false);
   });
 
   it('a paste or AI completion counts as the learner\'s change, however large', () => {
-    expect(isExternalEdit([edit(3, 3, 'a\nb\nc\n')], true)).toBe(false);
-    expect(isExternalEdit([edit(3, 3, 'x = 1\n'.repeat(50))], true)).toBe(false);
+    expect(isExternalEdit([edit(3, 3, 'a\nb\nc\n')])).toBe(false);
+    expect(isExternalEdit([edit(3, 3, 'x = 1\n'.repeat(50))])).toBe(false);
   });
 
   it('replacing or deleting many lines at once counts too', () => {
-    expect(isExternalEdit([edit(0, 40, '')], true)).toBe(false);
-  });
-
-  it('a change that leaves the document matching the file on disk is a reload (git checkout, revert)', () => {
-    expect(isExternalEdit([edit(0, 40, 'new\ncontent\n')], false)).toBe(true);
-  });
-
-  it('undo or redo back to the saved text is the learner\'s own editing, not a reload', () => {
-    expect(isExternalEdit([edit(3, 3, '')], false, true)).toBe(false);
+    expect(isExternalEdit([edit(0, 40, '')])).toBe(false);
   });
 
   it(`${MANY_EDITS} or more edits in one event are a formatter, replace-all or rename`, () => {
     const edits = Array.from({ length: MANY_EDITS }, (_, i) => edit(i * 3, i * 3, '  '));
-    expect(isExternalEdit(edits, true)).toBe(true);
-    expect(isExternalEdit(edits.slice(0, 3), true)).toBe(false);
+    expect(isExternalEdit(edits)).toBe(true);
+    expect(isExternalEdit(edits.slice(0, 3))).toBe(false);
+  });
+});
+
+describe('reloads from disk', () => {
+  it('a change that leaves the document "clean" is only a possible reload, checked against the disk', () => {
+    expect(mayBeReload(false, false, 'file')).toBe(true);
+    expect(mayBeReload(true, false, 'file')).toBe(false);
+  });
+
+  it('undo or redo back to the saved text is the learner\'s own editing', () => {
+    expect(mayBeReload(false, true, 'file')).toBe(false);
+  });
+
+  it('an untitled file has no file on disk to reload from', () => {
+    expect(mayBeReload(false, false, 'untitled')).toBe(false);
+  });
+
+  it('a paste into a new, empty file differs from the disk, so it counts (the reported bug)', () => {
+    expect(sameAsDisk('def f():\n    return 1\n', '')).toBe(false);
+  });
+
+  it('a reload matches the disk, ignoring a byte order mark VS Code drops', () => {
+    expect(sameAsDisk('x = 1\n', 'x = 1\n')).toBe(true);
+    expect(sameAsDisk('x = 1\n', '\uFEFFx = 1\n')).toBe(true);
+  });
+
+  it('line endings VS Code normalised on load still match', () => {
+    expect(sameAsDisk('a\nb\nc\n', 'a\r\nb\nc\r\n')).toBe(true);
+    expect(sameAsDisk('a\r\nb\r\n', 'a\nb\n')).toBe(true);
+    expect(sameAsDisk('a\nb\n', 'a\nc\n')).toBe(false);
   });
 });
 

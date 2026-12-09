@@ -2,7 +2,10 @@ import * as vscode from 'vscode';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
-import { countPasted, EditRange, isExternalEdit, linesAfterEdit, newPastedLines } from './editInfo';
+import { gitIgnoreStatus, GitIgnoreStatus } from '../context/gitIgnore';
+import { AnalyzeOutcome, QuestionEngine } from '../tutor/questionEngine';
+import { countPasted, EditRange, isExternalEdit, linesAfterEdit, mayBeReload, newPastedLines, sameAsDisk } from './editInfo';
+import { Closed, MOVE_MS, pickResume, prune } from './fileMemory';
 import { summarizeChange } from './lineDiff';
 import { blockOpenAtEnd, completedBlock, indentMatters, isMidEdit, LineRange } from './syntaxHeuristics';
 import {
@@ -11,6 +14,7 @@ import {
   gate,
   INITIAL_STATE,
   judgeChange,
+  MAX_LINES,
   PolicyState,
   recordOffer,
   recordQuestion,
@@ -48,27 +52,53 @@ interface FileWatch {
   lastEditAt: number;
   /** Lines the last edit ended on, after the edit. */
   lastEditLines: number[];
+  /** What git said about the file, once it gave a final answer (checked before the first analysis). */
+  gitIgnored?: Exclude<GitIgnoreStatus, 'retry'>;
+  /** When this document was opened, and last saved. */
+  openedAt: number;
+  savedAt: number;
+  /** A running check whether the last edit was a reload from disk; a pause waits for it. */
+  reloadCheck?: Promise<void>;
 }
+
+/** After a possible reload matches the disk, wait this long for a save event that would explain the match. */
+const SAVE_SETTLE_MS = 500;
+/** A disk read slower than this (network drive, sleeping remote) leaves the edit counted. */
+const RELOAD_READ_MS = 2_000;
+
+/** What "Ask about this code now" did, so the command can say so. */
+export type AskNowOutcome = AnalyzeOutcome | 'excluded' | 'too-long' | 'git-retry' | 'cannot-check' | 'not-watched';
 
 /** Fire just after the cooldown ends, not just before it. */
 const COOLDOWN_MARGIN_MS = 250;
 
 /**
- * Watches edits and, after each pause, asks the trigger policy whether Ponder would analyze
- * the change. Typing only restarts a timer; the diff runs once per pause, so there is no lag.
- * Step 2 stops at logging the decision; step 3 sends the change to the model.
+ * Watches edits and, after each pause, asks the trigger policy whether to analyze the change;
+ * if so, the question engine sends it to the model. Typing only restarts a timer; the diff runs
+ * once per pause, so there is no lag.
  */
 export class ChangeTracker implements vscode.Disposable {
   private readonly files = new Map<string, FileWatch>();
+  /** Files whose document closed recently, so a reopen, rename or Save As can continue them. */
+  private readonly closed = new Map<string, Closed<FileWatch>>();
   private state: PolicyState = INITIAL_STATE;
   private readonly disposables: vscode.Disposable[];
+  /** Cancels a call in flight when the extension shuts down. */
+  private readonly shutdown = new AbortController();
 
-  constructor(private readonly log: vscode.LogOutputChannel) {
+  constructor(
+    private readonly log: vscode.LogOutputChannel,
+    private readonly engine: QuestionEngine,
+  ) {
     for (const doc of vscode.workspace.textDocuments) this.track(doc);
     this.disposables = [
       vscode.workspace.onDidOpenTextDocument((doc) => this.track(doc)),
       vscode.workspace.onDidCloseTextDocument((doc) => this.untrack(doc)),
       vscode.workspace.onDidChangeTextDocument((e) => this.onEdit(e)),
+      vscode.workspace.onDidSaveTextDocument((doc) => {
+        const watch = this.files.get(key(doc));
+        if (watch) watch.savedAt = Date.now();
+      }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration(`${SECTION}.enabled`)) this.checkPending();
       }),
@@ -81,12 +111,65 @@ export class ChangeTracker implements vscode.Disposable {
 
   private track(doc: vscode.TextDocument): void {
     if (!WATCHED_SCHEMES.has(doc.uri.scheme) || this.files.has(key(doc))) return;
-    this.files.set(key(doc), { doc, baseline: doc.getText(), pending: false, pasted: new Set(), lastEditAt: 0, lastEditLines: [] });
+    const now = Date.now();
+    const text = doc.getText();
+    const prev = pickResume(this.closed.values(), key(doc), text, now);
+    this.closed.delete(key(doc)); // either continued below, or stale: the file changed meanwhile
+    if (prev) {
+      this.closed.delete(prev.key);
+      this.adopt(prev.state, doc, prev.key);
+      return;
+    }
+    this.files.set(key(doc), {
+      doc,
+      baseline: text,
+      pending: false,
+      pasted: new Set(),
+      lastEditAt: 0,
+      lastEditLines: [],
+      openedAt: now,
+      savedAt: 0,
+    });
+    this.log.debug(`watching ${vscode.workspace.asRelativePath(doc.uri)} (${doc.languageId})`);
   }
 
+  /**
+   * Remembers a closing document: VS Code closes and reopens documents when their language
+   * changes, on Save As and on rename, and the changes Ponder hasn't looked at must survive.
+   */
   private untrack(doc: vscode.TextDocument): void {
-    clearTimeout(this.files.get(key(doc))?.timer);
+    const watch = this.files.get(key(doc));
+    if (!watch) return;
+    clearTimeout(watch.timer);
+    watch.timer = undefined;
     this.files.delete(key(doc));
+    const now = Date.now();
+    const text = doc.getText();
+
+    // Save As or rename may open the new document first: hand over to it if it is that one,
+    // opened moments ago with the same text and not edited yet.
+    for (const [k, other] of this.files) {
+      if (other.lastEditAt === 0 && now - other.openedAt <= MOVE_MS && text !== '' && other.doc.getText() === text) {
+        this.files.delete(k);
+        this.adopt(watch, other.doc, key(doc));
+        return;
+      }
+    }
+    this.closed.set(key(doc), { key: key(doc), text, closedAt: now, state: watch });
+    prune(this.closed, now);
+  }
+
+  /** Continues `watch` in `doc`, which is the same file reopened or the file under its new name. */
+  private adopt(watch: FileWatch, doc: vscode.TextDocument, fromKey: string): void {
+    const moved = fromKey !== key(doc);
+    watch.doc = doc;
+    // A new path may be ignored by git where the old one wasn't (or was untitled).
+    if (moved) watch.gitIgnored = undefined;
+    this.files.set(key(doc), watch);
+    const name = vscode.workspace.asRelativePath(doc.uri);
+    this.log.debug(`continuing ${name} (${doc.languageId})${moved ? `, moved from ${fromKey}` : ''}`);
+    const settings = readSettings();
+    if (watch.pending && settings.enabled) this.schedule(watch, settings.timing.pauseMs);
   }
 
   private onEdit(e: vscode.TextDocumentChangeEvent): void {
@@ -100,16 +183,15 @@ export class ChangeTracker implements vscode.Disposable {
       endLine: c.range.end.line,
       text: c.text,
     }));
-    const undoOrRedo = e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo;
-    if (isExternalEdit(edits, e.document.isDirty, undoOrRedo)) {
-      // A reload or formatter isn't the learner's code: restart from here, so it never counts
-      // as their change. Edits before it are folded in too.
-      watch.baseline = e.document.getText();
-      watch.pending = false;
-      watch.pasted.clear();
-      clearTimeout(watch.timer);
-      this.log.debug(`baseline reset ${vscode.workspace.asRelativePath(e.document.uri)}: reload or formatter, not counted`);
+    if (isExternalEdit(edits)) {
+      // A formatter or replace-all isn't the learner's code: restart from here.
+      this.resetBaseline(watch, 'a formatter, replace-all or rename changed many places at once');
       return;
+    }
+    const undoOrRedo = e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo;
+    if (mayBeReload(e.document.isDirty, undoOrRedo, e.document.uri.scheme)) {
+      // Counted as the learner's edit for now; undone only if the disk confirms a reload.
+      watch.reloadCheck = this.checkReload(watch, e.document.version, Date.now());
     }
     // Pastes and completions count: the learner should understand code they bring in.
     // Their own code copied or moved within the file isn't marked as pasted.
@@ -121,6 +203,52 @@ export class ChangeTracker implements vscode.Disposable {
     // While Ponder is off, edits only accumulate; turning it on schedules a check.
     const settings = readSettings();
     if (settings.enabled) this.schedule(watch, settings.timing.pauseMs);
+  }
+
+  /**
+   * Restarts the count from the current text, so what just happened never counts as the
+   * learner's change. Edits before it are folded in too.
+   */
+  private resetBaseline(watch: FileWatch, why: string): void {
+    watch.baseline = watch.doc.getText();
+    watch.pending = false;
+    watch.pasted.clear();
+    clearTimeout(watch.timer);
+    this.log.info(`starting point reset for ${vscode.workspace.asRelativePath(watch.doc.uri)}: ${why}, not counted`);
+  }
+
+  /**
+   * Reads the saved file and compares it with the editor. Equal: VS Code reloaded the file
+   * (git checkout, revert, a change made outside VS Code), so it isn't the learner's change.
+   * Different: a normal edit, which stays counted. If the learner typed meanwhile, it stays
+   * counted too: Ponder can't tell which part was the reload.
+   */
+  private async checkReload(watch: FileWatch, version: number, editedAt: number): Promise<void> {
+    const { doc } = watch;
+    let disk: string | undefined;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      // Decoded the way VS Code reads this file, so a non-UTF-8 file can match too.
+      const read = Promise.resolve(vscode.workspace.fs.readFile(doc.uri)).then((bytes) =>
+        vscode.workspace.decode(bytes, { encoding: doc.encoding }),
+      );
+      const timeout = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), RELOAD_READ_MS);
+      });
+      disk = await Promise.race([read, timeout]);
+    } catch {
+      return; // can't read or decode it (deleted, binary): keep the edit
+    } finally {
+      clearTimeout(timer);
+    }
+    if (disk === undefined) return; // too slow: keep the edit, and let the pause go ahead
+    const stillSame = () => !doc.isClosed && this.files.get(key(doc)) === watch && doc.version === version;
+    if (!stillSame() || !sameAsDisk(doc.getText(), disk)) return;
+    // A save right after the edit (auto-save, Cmd+S) also makes the disk match. Give its save
+    // event a moment to arrive: a save after the edit means it was the learner's edit after all.
+    await new Promise((resolve) => setTimeout(resolve, SAVE_SETTLE_MS));
+    if (!stillSame() || watch.savedAt >= editedAt) return;
+    this.resetBaseline(watch, 'the file was reloaded from disk (git checkout, revert…)');
   }
 
   /** Schedules a check for every file with edits no check has looked at yet. */
@@ -141,6 +269,8 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   private async onPause(watch: FileWatch): Promise<void> {
+    // A reload check still running decides whether the last edit counts: wait for it.
+    if (watch.reloadCheck) await watch.reloadCheck;
     const { doc } = watch;
     if (doc.isClosed || this.files.get(key(doc)) !== watch) return;
     const settings = readSettings();
@@ -152,7 +282,7 @@ export class ChangeTracker implements vscode.Disposable {
         enabled: settings.enabled,
         languageId: doc.languageId,
         languages: settings.languages,
-        excluded: isExcluded(doc, settings.excludeGlobs),
+        excluded: isExcluded(doc, settings.excludeGlobs) || watch.gitIgnored === 'ignored' || watch.gitIgnored === 'cannot-check',
         lineCount: doc.lineCount,
         debugging: vscode.debug.activeDebugSession !== undefined,
         msSinceLastEdit: now - watch.lastEditAt,
@@ -203,19 +333,99 @@ export class ChangeTracker implements vscode.Disposable {
       decidedAt,
     );
     const pasted = countPasted(text, change.addedLines, watch.pasted);
-    // Step 3 passes this to contextBuilder, so the model asks whether they understand that code.
-    this.report(doc, decision, pasted);
     if (decision.action === 'analyze') {
-      watch.baseline = text;
-      watch.pending = false;
-      watch.pasted.clear();
-      // Until step 3 shows real questions, every "would analyze" counts as one for the cooldown.
-      this.state = recordQuestion(this.state, decidedAt);
-    } else if (decision.action === 'offer') {
+      const git = await this.gitCheck(watch);
+      if (git === 'retry') {
+        // Git isn't ready: look again after another pause rather than send a file it may ignore.
+        this.schedule(watch, timing.pauseMs);
+        return;
+      }
+      if (git !== 'not-ignored') return;
+      this.report(doc, decision, pasted);
+      await this.send(watch, version, text, change.addedLines, pasted);
+      return;
+    }
+    this.report(doc, decision, pasted);
+    if (decision.action === 'offer') {
       // Step 4 shows "Ready for a question?"; accepting it will analyze and start the cooldown.
       // Until then the change stays pending, and an ignored offer costs nothing.
       this.state = recordOffer(this.state, decidedAt);
     }
+  }
+
+  /**
+   * Sends the change to the model. Afterwards the baseline moves on, so the same change is
+   * never sent twice, unless the call failed: then it stays pending for the next pause. If
+   * another call is running, the change is looked at again once the cooldown allows.
+   */
+  private async send(
+    watch: FileWatch,
+    version: number,
+    text: string,
+    addedLines: ReadonlySet<number>,
+    pastedLines: number,
+    focus?: { startLine: number; endLine: number } | 'file',
+  ): Promise<AnalyzeOutcome> {
+    const outcome = await this.engine.analyze(
+      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus },
+      this.shutdown.signal,
+      // The cooldown starts when a call really starts, so other files wait instead of calling
+      // meanwhile. A reply of {"ask": false} keeps it running too: at most one call per window.
+      () => (this.state = recordQuestion(this.state, Date.now())),
+    );
+    if (outcome === 'busy') {
+      this.log.info(`skip ${vscode.workspace.asRelativePath(watch.doc.uri)}: another question is being prepared`);
+      if (watch.pending) this.retryAfterCooldown(watch, readSettings().timing, Date.now());
+    } else if (outcome !== 'failed' && this.files.get(key(watch.doc)) === watch) {
+      watch.baseline = text;
+      watch.pasted.clear();
+      // Edits made during the call stay pending; their pause already scheduled a check.
+      if (watch.doc.version === version) watch.pending = false;
+    }
+    return outcome;
+  }
+
+  /**
+   * "Ponder: Ask about this code now": analyzes without waiting for a pause, a threshold or
+   * the cooldown. With a selection the question is about those lines; without one, about the
+   * whole file. Starts the cooldown like any question.
+   */
+  async askNow(editor: vscode.TextEditor): Promise<AskNowOutcome> {
+    const doc = editor.document;
+    const watch = this.files.get(key(doc));
+    if (!watch) return 'not-watched';
+    if (doc.lineCount > MAX_LINES) return 'too-long';
+    if (isExcluded(doc, readSettings().excludeGlobs)) return 'excluded';
+    const git = await this.gitCheck(watch);
+    if (git !== 'not-ignored') return git === 'ignored' ? 'excluded' : git === 'retry' ? 'git-retry' : 'cannot-check';
+
+    const text = doc.getText();
+    const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
+    const sel = editor.selection;
+    // A selection ending at the start of a line (whole lines selected) doesn't include that line.
+    const lastLine = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line - 1 : sel.end.line;
+    // Nothing selected means the whole file.
+    const focus = sel.isEmpty ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
+    // A file too long to send whole is cut around the latest change, else around the cursor.
+    const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
+    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), focus);
+  }
+
+  /**
+   * Asks git once per file whether it ignores it, and keeps a final answer. Only `not-ignored`
+   * may be sent; `retry` is asked again next time.
+   */
+  private async gitCheck(watch: FileWatch): Promise<GitIgnoreStatus> {
+    const status = watch.gitIgnored ?? (await gitIgnoreStatus(watch.doc.uri));
+    if (status !== 'retry') watch.gitIgnored = status;
+    const detail: Record<GitIgnoreStatus, string | undefined> = {
+      'not-ignored': undefined,
+      ignored: 'git ignores this file',
+      retry: "git isn't ready to say whether it ignores this file; trying again later",
+      'cannot-check': "Ponder can't check .gitignore for a file on another machine, so it never sends it",
+    };
+    if (detail[status]) this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: detail[status] });
+    return status;
   }
 
   /** Look again when the cooldown ends, so a change made during it isn't lost. */
@@ -227,7 +437,8 @@ export class ChangeTracker implements vscode.Disposable {
     const name = vscode.workspace.asRelativePath(doc.uri);
     if (d.action !== 'skip') {
       const note = pasted > 0 ? `; ${pasted} pasted or completed line${pasted === 1 ? '' : 's'}` : '';
-      this.log.info(`would ${d.action} ${name}: ${d.detail}${note}`);
+      // Offers become "Ready for a question?" in step 4.
+      this.log.info(`${d.action === 'analyze' ? 'analyzing' : 'would offer'} ${name}: ${d.detail}${note}`);
     } else if (QUIET_SKIPS.has(d.reason)) {
       this.log.debug(`skip ${name}: ${d.reason} (${d.detail})`);
     } else {
@@ -236,6 +447,8 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.shutdown.abort();
+    this.closed.clear();
     for (const watch of this.files.values()) clearTimeout(watch.timer);
     this.files.clear();
     for (const d of this.disposables) d.dispose();

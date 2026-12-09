@@ -1,0 +1,160 @@
+import * as vscode from 'vscode';
+import { buildContext } from '../context/contextBuilder';
+import { Analysis, parseAnalysis, Question } from '../llm/prompts';
+import { LLMProvider, ProviderFailure } from '../llm/provider';
+import { FailureKind } from '../llm/requests';
+import { ProviderId } from '../llm/vendors';
+import { allowedCategories } from './categories';
+
+/** How an analysis ended. `asked` and `declined` both start the cooldown and move the baseline. */
+export type AnalyzeOutcome = 'asked' | 'declined' | 'stale' | 'failed' | 'busy';
+
+export interface AnalyzeRequest {
+  doc: vscode.TextDocument;
+  /** The text at the last analysis, and the text being analyzed now. */
+  before: string;
+  after: string;
+  addedLines: ReadonlySet<number>;
+  pastedLines: number;
+  /** What the learner asked about: the lines they selected, or the whole file. */
+  focus?: { startLine: number; endLine: number } | 'file';
+}
+
+/** A provider ready to call, or why there is none. */
+export type ProviderLookup = { provider: LLMProvider } | { reason: string };
+
+/** A call failed in a way the learner can fix; `undefined` once a call works again. */
+export type Problem = { provider: ProviderId; kind: FailureKind; message: string } | undefined;
+
+/** Questions remembered so the model doesn't repeat them (SPEC §6). */
+const RECENT_QUESTIONS = 5;
+/** Failures in a row, of any kind, before the status bar shows a problem: Ponder isn't working. */
+const FAILURES_BEFORE_PROBLEM = 3;
+
+/**
+ * decide → ask → store (SPEC §11). Builds the context, calls the provider, validates the reply
+ * and keeps the last questions. Step 4 shows the question; until then it goes to the log.
+ */
+export class QuestionEngine {
+  private readonly recent: string[] = [];
+  private busy = false;
+  private failures = 0;
+  private current?: { question: Question; uri: vscode.Uri };
+
+  constructor(
+    private readonly log: vscode.LogOutputChannel,
+    private readonly getProvider: () => Promise<ProviderLookup>,
+    private readonly onProblem: (problem: Problem) => void,
+  ) {}
+
+  /** The question waiting for an answer, if any. */
+  get currentQuestion(): { question: Question; uri: vscode.Uri } | undefined {
+    return this.current;
+  }
+
+  /** `onStart` runs when the model call really starts (not when it's busy or there's no model). */
+  async analyze(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void = () => {}): Promise<AnalyzeOutcome> {
+    // One call at a time: a question about one file at a time, and no burst of calls.
+    if (this.busy) return 'busy';
+    this.busy = true;
+    try {
+      return await this.run(req, signal, onStart);
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** Logs a failed call; problems the learner can fix, or that keep happening, reach the status bar. */
+  private fail(provider: ProviderId, f: ProviderFailure): AnalyzeOutcome {
+    this.failures++;
+    this.log.warn(`${provider} call failed (${f.kind}): ${f.message}`);
+    if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model' || f.kind === 'endpoint') {
+      this.onProblem({ provider, kind: f.kind, message: f.message });
+    } else if (this.failures >= FAILURES_BEFORE_PROBLEM) {
+      // Any failure that keeps happening (a rejected request, an unreachable server, replies
+      // that aren't JSON) means no questions at all; the learner should see that.
+      this.onProblem({ provider, kind: 'other', message: `${this.failures} calls in a row failed. Last: ${f.message}` });
+    }
+    return 'failed';
+  }
+
+  private async run(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void): Promise<AnalyzeOutcome> {
+    const name = vscode.workspace.asRelativePath(req.doc.uri);
+    let lookup: ProviderLookup;
+    try {
+      lookup = await this.getProvider();
+    } catch (err) {
+      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
+    }
+    if ('reason' in lookup) {
+      this.log.info(`no model to ask: ${lookup.reason}`);
+      return 'failed';
+    }
+    const { provider } = lookup;
+
+    // Step 6 reads these from `ponder.mutedCategories`; until then, the default muted set.
+    const categories = allowedCategories();
+    const context = buildContext({
+      path: name,
+      languageId: req.doc.languageId,
+      before: req.before,
+      after: req.after,
+      addedLines: req.addedLines,
+      pastedLines: req.pastedLines,
+      recentQuestions: this.recent,
+      categories,
+      focus: req.focus,
+    });
+    // Sizes and ranges only: the code itself never goes to the log.
+    this.log.debug(
+      `sending ${name} lines ${context.window.startLine}–${context.window.endLine} (${context.prompt.length} chars) to ${provider.id} · ${provider.model}`,
+    );
+
+    let analysis: Analysis;
+    const started = Date.now();
+    onStart();
+    try {
+      analysis = parseAnalysis(await provider.analyze(context.prompt, signal), context.window, categories);
+    } catch (err) {
+      const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
+      if (f.kind === 'cancelled') {
+        this.log.debug(`${provider.id} call cancelled`);
+        return 'failed';
+      }
+      return this.fail(provider.id, f);
+    }
+    // A reply that isn't the JSON Ponder asked for: the model isn't working for Ponder, so it
+    // counts as a failure, and the change stays pending.
+    if (!analysis.ask && analysis.malformed) {
+      return this.fail(provider.id, new ProviderFailure('other', `the model's reply wasn't usable: ${analysis.reason}`));
+    }
+    this.failures = 0;
+    this.onProblem(undefined);
+    const took = `${((Date.now() - started) / 1000).toFixed(1)} s`;
+
+    if (!analysis.ask) {
+      this.log.info(`model declined ${name} (${took})${analysis.reason ? `: reply discarded, ${analysis.reason}` : ''}`);
+      return 'declined';
+    }
+    if (anchorChanged(req.after, req.doc.getText(), analysis.anchor)) {
+      this.log.info(`dropped a question on ${name}: lines ${analysis.anchor.startLine}–${analysis.anchor.endLine} changed meanwhile`);
+      return 'stale';
+    }
+
+    this.current = { question: analysis, uri: req.doc.uri };
+    this.recent.push(analysis.question);
+    if (this.recent.length > RECENT_QUESTIONS) this.recent.shift();
+    const { anchor } = analysis;
+    this.log.info(
+      `question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took}): ${analysis.question}`,
+    );
+    analysis.hints.forEach((h, i) => this.log.debug(`  hint ${i + 1}: ${h}`));
+    return 'asked';
+  }
+}
+
+/** The learner kept typing during the call: a question about lines that changed would point at stale code. */
+function anchorChanged(sent: string, now: string, anchor: { startLine: number; endLine: number }): boolean {
+  const slice = (text: string) => text.split('\n').slice(anchor.startLine - 1, anchor.endLine).join('\n');
+  return slice(sent) !== slice(now);
+}

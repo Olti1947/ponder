@@ -44,8 +44,36 @@
         "command": "ponder.showLog",
         "title": "Show log",
         "category": "Ponder"
+      },
+      {
+        "command": "ponder.askNow",
+        "title": "Ask about this code now",
+        "category": "Ponder"
       }
     ],
+    "keybindings": [
+      {
+        "command": "ponder.askNow",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "config.ponder.enabled && editorTextFocus && (resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote)"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "ponder.askNow",
+          "group": "ponder@1",
+          "when": "config.ponder.enabled && (resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote)"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ponder.askNow",
+          "when": "editorIsOpen"
+        }
+      ]
+    },
     "configuration": {
       "title": "Ponder",
       "properties": {
@@ -94,13 +122,17 @@
         },
         "ponder.languages": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "markdownDescription": "Language IDs Ponder watches, e.g. `[\"python\", \"java\"]`. Empty means all programming languages."
         },
         "ponder.excludeGlobs": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "markdownDescription": "Extra files Ponder never looks at or sends, e.g. `**/generated/**`. `.env*` and `**/secrets/**` are always excluded. A pattern without `/` matches the file name in any folder."
         },
@@ -188,6 +220,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "diff": "^9.0.0"
   }
 }

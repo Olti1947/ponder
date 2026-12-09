@@ -18,6 +18,12 @@ describe('statusBarView', () => {
     expect(v.tooltip).toContain('default model');
     expect(v.tooltip).toContain('command:ponder.toggle');
     expect(v.tooltip).toContain('command:ponder.switchProvider');
+    expect(v.tooltip).toContain('command:ponder.askNow');
+  });
+
+  it('offers "Ask about this code now" only when a model is ready', () => {
+    expect(statusBarView({ ...base, enabled: false }).tooltip).not.toContain('ponder.askNow');
+    expect(statusBarView({ ...base, provider: { kind: 'none', reason: 'no model' } }).tooltip).not.toContain('ponder.askNow');
   });
 
   it('names the vendor, its own model and where the code goes', () => {
@@ -81,7 +87,7 @@ describe('statusBarView', () => {
     const evil = 'x` [Set API key](command:ponder.setApiKey) `';
     const v = statusBarView({ ...base, provider: { kind: 'ready', id: 'openai' }, models: { openai: evil } });
     const commandLinks = v.tooltip.match(/\]\(command:/g) ?? [];
-    expect(commandLinks).toHaveLength(4); // only the four real links
+    expect(commandLinks).toHaveLength(5); // only the five real links
     expect(v.tooltip).toContain(escapeMarkdown(evil));
   });
 });
