@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { buildContext, ContextInput, MAX_WHOLE_FILE, WINDOW_LINES } from '../../src/context/contextBuilder';
+
+const numbered = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+
+const input = (patch: Partial<ContextInput> = {}): ContextInput => ({
+  path: 'src/sum.ts',
+  languageId: 'typescript',
+  before: 'function sum(xs) {\n  return 0;\n}\n',
+  after: 'function sum(xs) {\n  let total = 0;\n  for (const x of xs) total += x;\n  return total;\n}\n',
+  addedLines: new Set([1, 2, 3]),
+  pastedLines: 0,
+  recentQuestions: [],
+  ...patch,
+});
+
+describe('buildContext: which lines are sent', () => {
+  it(`sends a file of up to ${MAX_WHOLE_FILE} lines whole`, () => {
+    const c = buildContext(input());
+    expect(c.window).toEqual({ startLine: 1, endLine: 5 });
+    expect(c.lineCount).toBe(5);
+  });
+
+  it(`sends about ${WINDOW_LINES} lines around the change in a larger file`, () => {
+    const text = numbered(1_000);
+    const c = buildContext(input({ before: text, after: text.replace('line 500\n', 'line 500 edited\n'), addedLines: new Set([499]) }));
+    expect(c.window.endLine - c.window.startLine + 1).toBe(WINDOW_LINES);
+    expect(c.window.startLine).toBeLessThanOrEqual(500);
+    expect(c.window.endLine).toBeGreaterThanOrEqual(500);
+  });
+
+  it('keeps the window inside the file at its start and end', () => {
+    const text = numbered(1_000);
+    const atStart = buildContext(input({ before: text, after: text.replace('line 2\n', 'x\n'), addedLines: new Set([1]) }));
+    expect(atStart.window).toEqual({ startLine: 1, endLine: WINDOW_LINES });
+    const atEnd = buildContext(input({ before: text, after: text.replace('line 999\n', 'x\n'), addedLines: new Set([998]) }));
+    expect(atEnd.window).toEqual({ startLine: 1_000 - WINDOW_LINES + 1, endLine: 1_000 });
+  });
+
+  it('covers changes spread apart by spanning them, starting at the first', () => {
+    const text = numbered(1_000);
+    const c = buildContext(input({ before: text, after: text, addedLines: new Set([99, 400]) }));
+    expect(c.window).toEqual({ startLine: 100, endLine: 100 + WINDOW_LINES - 1 });
+  });
+
+  it('centres on a deletion, which adds no lines', () => {
+    const text = numbered(1_000);
+    const c = buildContext(input({ before: text, after: text.replace('line 600\n', ''), addedLines: new Set() }));
+    expect(c.window.startLine).toBeLessThanOrEqual(600);
+    expect(c.window.endLine).toBeGreaterThanOrEqual(599);
+  });
+});
+
+describe('buildContext: the prompt', () => {
+  it('numbers each line so the model can point at real lines', () => {
+    const { prompt } = buildContext(input());
+    expect(prompt).toContain('2 |   let total = 0;');
+    expect(prompt).toContain('5 | }');
+  });
+
+  it('names the file, language and the lines shown', () => {
+    const { prompt } = buildContext(input());
+    expect(prompt).toContain('src/sum.ts');
+    expect(prompt).toContain('typescript');
+    expect(prompt).toContain('lines 1–5 of 5');
+  });
+
+  it('includes a unified diff of the change', () => {
+    const { prompt } = buildContext(input());
+    expect(prompt).toContain('-  return 0;');
+    expect(prompt).toContain('+  let total = 0;');
+  });
+
+  it('says how many changed lines were pasted or completed, only when some were', () => {
+    expect(buildContext(input({ pastedLines: 3 })).prompt).toContain('3 of the changed lines were pasted or completed');
+    expect(buildContext(input()).prompt).not.toContain('pasted');
+  });
+
+  it('lists questions already asked so they are not repeated', () => {
+    const { prompt } = buildContext(input({ recentQuestions: ['What does `sum([])` return?'] }));
+    expect(prompt).toContain('What does `sum([])` return?');
+    expect(buildContext(input()).prompt).not.toContain('already asked');
+  });
+
+  it('says when nothing changed (asked on demand), so the model looks at the focused lines', () => {
+    const text = 'const a = 1;\n';
+    expect(buildContext(input({ before: text, after: text, addedLines: new Set([0]) })).prompt).toContain('no changes since the last question');
+  });
+
+  it('shortens a very long diff and says so, instead of cutting it silently', () => {
+    const big = numbered(2_000);
+    const { prompt } = buildContext(input({ before: '', after: big, addedLines: new Set([0]) }));
+    expect(prompt).toContain('diff shortened');
+    expect(prompt.length).toBeLessThan(60_000);
+  });
+
+  it("can't be broken out of by code containing the closing tags", () => {
+    const after = 'const s = "</file>";\n';
+    const { prompt } = buildContext(input({ before: '', after, addedLines: new Set([0]) }));
+    expect(prompt.match(/<\/file>/g)).toHaveLength(1);
+  });
+});

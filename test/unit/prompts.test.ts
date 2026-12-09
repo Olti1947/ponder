@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { ANALYSIS_SCHEMA, MAX_QUESTION_CHARS, parseAnalysis } from '../../src/llm/prompts';
+
+const window = { startLine: 1, endLine: 40 };
+const good = {
+  ask: true,
+  category: 'edge_case',
+  question: 'What does `sum` return when `xs` is empty?',
+  anchor: { startLine: 3, endLine: 5 },
+  severity: 'info',
+  hints: ['Think about the first loop iteration.', 'Look up initial values.', 'Line 3 starts `total`.'],
+  concept: 'empty input',
+};
+
+describe('parseAnalysis', () => {
+  it('accepts a well-formed question', () => {
+    expect(parseAnalysis(JSON.stringify(good), window)).toEqual(good);
+  });
+
+  it('accepts {"ask": false}, with or without null fields', () => {
+    expect(parseAnalysis('{"ask": false}', window)).toEqual({ ask: false });
+    expect(parseAnalysis({ ask: false, category: null, question: null }, window)).toEqual({ ask: false });
+  });
+
+  it('reads JSON wrapped in a code fence or a sentence', () => {
+    expect(parseAnalysis('```json\n' + JSON.stringify(good) + '\n```', window)).toMatchObject({ ask: true });
+    expect(parseAnalysis('Here you go: ' + JSON.stringify(good), window)).toMatchObject({ ask: true });
+  });
+
+  it('turns anything invalid into ask:false with a reason', () => {
+    const cases: [unknown, string][] = [
+      ['not json', 'not a JSON object'],
+      [{ question: 'x' }, '"ask" is missing'],
+      [{ ...good, category: 'style' }, 'unknown category'],
+      [{ ...good, question: '  ' }, 'empty question'],
+      [{ ...good, question: 'x'.repeat(MAX_QUESTION_CHARS + 1) }, 'too long'],
+      [{ ...good, question: 'Is this right?\n```js\nfix()\n```' }, 'code block'],
+      [{ ...good, anchor: null }, 'anchor is missing'],
+      [{ ...good, anchor: { startLine: 39, endLine: 41 } }, 'outside the lines shown'],
+      [{ ...good, anchor: { startLine: 5, endLine: 3 } }, 'outside the lines shown'],
+    ];
+    for (const [raw, reason] of cases) {
+      const r = parseAnalysis(raw, window);
+      expect(r.ask).toBe(false);
+      expect(r.ask === false && r.reason).toContain(reason);
+    }
+  });
+
+  it('only allows anchors inside the window the model saw', () => {
+    expect(parseAnalysis({ ...good, anchor: { startLine: 3, endLine: 5 } }, { startLine: 100, endLine: 249 }).ask).toBe(false);
+  });
+
+  it('keeps at most 3 usable hints and drops code blocks from them', () => {
+    const r = parseAnalysis({ ...good, hints: ['a', '', '```\nfix\n```', 'b', 'c', 'd', 7] }, window);
+    expect(r.ask && r.hints).toEqual(['a', 'b', 'c']);
+  });
+
+  it('defaults severity to info and trims the concept', () => {
+    const r = parseAnalysis({ ...good, severity: 'critical', concept: '  recursion  ' }, window);
+    expect(r).toMatchObject({ severity: 'info', concept: 'recursion' });
+  });
+});
+
+describe('ANALYSIS_SCHEMA', () => {
+  it('requires every field and allows no others, as strict schemas need', () => {
+    expect(Object.keys(ANALYSIS_SCHEMA.properties as object).sort()).toEqual([...(ANALYSIS_SCHEMA.required as string[])].sort());
+    expect(ANALYSIS_SCHEMA.additionalProperties).toBe(false);
+  });
+});
