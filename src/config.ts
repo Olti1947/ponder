@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { normalizeSettings, PonderSettings } from './settings';
+import { frequencySync, normalizeSettings, PonderSettings, RawTiming, TIMING_KEYS } from './settings';
 
 export const SECTION = 'ponder';
 
@@ -8,10 +8,24 @@ export function readSettings(): PonderSettings {
   return normalizeSettings({
     enabled: cfg.get('enabled'),
     frequency: cfg.get('frequency'),
+    pauseSeconds: explicitValue(cfg, 'pauseSeconds'),
+    minChangedLines: explicitValue(cfg, 'minChangedLines'),
+    cooldownMinutes: explicitValue(cfg, 'cooldownMinutes'),
     provider: cfg.get('provider'),
     models: cfg.get('models'),
     compatibleBaseUrl: cfg.get('openaiCompatible.baseUrl'),
+    languages: cfg.get('languages'),
+    excludeGlobs: cfg.get('excludeGlobs'),
   });
+}
+
+/**
+ * The value the user set, ignoring the package.json default. Timing settings override the
+ * frequency preset only when set, so `get()` (which falls back to the default) won't do.
+ */
+function explicitValue(cfg: vscode.WorkspaceConfiguration, key: string): unknown {
+  const i = cfg.inspect(key);
+  return i?.workspaceValue ?? i?.globalValue;
 }
 
 /**
@@ -37,4 +51,40 @@ export async function toggleEnabled(): Promise<boolean> {
   const next = !readSettings().enabled;
   await updateSetting('enabled', next);
   return next;
+}
+
+/**
+ * After a change to `ponder.frequency` or a timing setting, writes what keeps them in step
+ * (see `frequencySync`). Events fired by these writes are ignored while they run; any that
+ * arrive later see settings already in step and write nothing.
+ */
+let syncing = false;
+export async function syncFrequency(changed: { frequency: boolean; timing: boolean }): Promise<void> {
+  // User settings are shared by every open window. Only the one the learner is using syncs,
+  // or another window could see the preset half-written and switch it to `custom`.
+  if (syncing || !vscode.window.state.focused) return;
+  const cfg = vscode.workspace.getConfiguration(SECTION);
+  const raw: RawTiming = {};
+  for (const key of TIMING_KEYS) raw[key] = explicitValue(cfg, key);
+  const writes = frequencySync(changed, cfg.get('frequency'), raw);
+  if (writes.length === 0) return;
+
+  // Timing values go where the frequency is set, so a workspace frequency stays in that workspace.
+  const frequencyInWorkspace = cfg.inspect('frequency')?.workspaceValue !== undefined;
+  syncing = true;
+  try {
+    for (const { key, value } of writes) {
+      const inWorkspace = cfg.inspect(key)?.workspaceValue !== undefined;
+      if (value === undefined) {
+        // Remove it everywhere, or a value in the other scope would show through.
+        await cfg.update(key, undefined, vscode.ConfigurationTarget.Global);
+        if (inWorkspace) await cfg.update(key, undefined, vscode.ConfigurationTarget.Workspace);
+      } else {
+        const workspace = inWorkspace || (key !== 'frequency' && frequencyInWorkspace);
+        await cfg.update(key, value, workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+      }
+    }
+  } finally {
+    syncing = false;
+  }
 }

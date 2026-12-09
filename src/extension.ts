@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { readSettings, SECTION, toggleEnabled, updateSetting } from './config';
+import { readSettings, SECTION, syncFrequency, toggleEnabled, updateSetting } from './config';
 import { isCopilotAvailable } from './llm/copilot';
 import { providerChoices } from './llm/providerChoices';
 import {
@@ -12,8 +12,10 @@ import {
 import { ApiKeyStore } from './llm/secrets';
 import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
+import { TIMING_KEYS } from './settings';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
+import { ChangeTracker } from './watcher/changeTracker';
 
 const BASE_URL_SETTING = 'ponder.openaiCompatible.baseUrl';
 
@@ -27,6 +29,7 @@ async function offerBaseUrlSetting(message: string): Promise<boolean> {
 export function activate(context: vscode.ExtensionContext): void {
   const apiKeys = new ApiKeyStore(context.secrets);
   const statusBar = new PonderStatusBar();
+  const log = vscode.window.createOutputChannel('Ponder', { log: true });
 
   const availability = async (compatibleBaseUrl: string): Promise<ProviderAvailability> => {
     const [copilotAvailable, keys] = await Promise.all([
@@ -72,6 +75,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   context.subscriptions.push(
     statusBar,
+    log,
+    new ChangeTracker(log),
+    vscode.commands.registerCommand('ponder.showLog', () => log.show(true)),
     vscode.commands.registerCommand('ponder.toggle', async () => {
       await toggleEnabled();
       await refresh();
@@ -126,7 +132,15 @@ export function activate(context: vscode.ExtensionContext): void {
     }),
 
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration(SECTION)) void refresh();
+      if (!e.affectsConfiguration(SECTION)) return;
+      const changed = {
+        frequency: e.affectsConfiguration(`${SECTION}.frequency`),
+        timing: TIMING_KEYS.some((k) => e.affectsConfiguration(`${SECTION}.${k}`)),
+      };
+      if (changed.frequency || changed.timing) {
+        syncFrequency(changed).catch((err: unknown) => log.error(`Ponder: could not update the timing settings: ${String(err)}`));
+      }
+      void refresh();
     }),
     apiKeys.onDidChange(() => void refresh()),
     vscode.lm.onDidChangeChatModels(() => void refresh()),
