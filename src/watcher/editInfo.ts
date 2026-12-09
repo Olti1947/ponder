@@ -34,14 +34,29 @@ export function linesAfterEdit(edits: readonly EditRange[]): number[] {
 }
 
 /**
- * A reload from disk (git checkout, revert, a change made outside VS Code) or a formatter,
- * replace-all or rename: not code the learner wrote or chose, so it shouldn't count as their
- * change. Pastes and completions are not external: the learner put that code there on purpose.
- * A reload is the only change that leaves the document matching the file on disk.
+ * A formatter, replace-all or rename: not code the learner wrote or chose, so it shouldn't
+ * count as their change. Pastes and completions are not external: the learner put that code
+ * there on purpose. Reloads from disk are recognised separately (`mayBeReload`, `sameAsDisk`).
  */
-export function isExternalEdit(edits: readonly EditRange[], dirtyAfter: boolean, undoOrRedo = false): boolean {
-  // Undo back to the saved text also leaves it clean, but that's the learner's own editing.
-  return (!dirtyAfter && !undoOrRedo) || edits.length >= MANY_EDITS;
+export function isExternalEdit(edits: readonly EditRange[]): boolean {
+  return edits.length >= MANY_EDITS;
+}
+
+/**
+ * Worth checking whether this edit was a reload from disk (git checkout, revert, a change made
+ * outside VS Code): VS Code says the document matches the saved file afterwards. That flag
+ * alone can't be trusted: on the first edit after opening or saving a file it is also "clean",
+ * so a paste into a new file looked like a reload and was never counted. `sameAsDisk` decides.
+ * Undo and redo back to the saved text are the learner's own editing; untitled files have no
+ * file to reload from.
+ */
+export function mayBeReload(dirtyAfter: boolean, undoOrRedo: boolean, scheme: string): boolean {
+  return !dirtyAfter && !undoOrRedo && scheme !== 'untitled';
+}
+
+/** The editor's text equals the saved file: a reload. VS Code drops a UTF-8 byte order mark when it reads a file. */
+export function sameAsDisk(editorText: string, diskText: string): boolean {
+  return editorText === diskText.replace(/^\uFEFF/, '');
 }
 
 const nonBlankLines = (s: string) =>

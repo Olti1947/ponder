@@ -4,7 +4,7 @@ import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
 import { gitIgnoreStatus, GitIgnoreStatus } from '../context/gitIgnore';
 import { AnalyzeOutcome, QuestionEngine } from '../tutor/questionEngine';
-import { countPasted, EditRange, isExternalEdit, linesAfterEdit, newPastedLines } from './editInfo';
+import { countPasted, EditRange, isExternalEdit, linesAfterEdit, mayBeReload, newPastedLines, sameAsDisk } from './editInfo';
 import { summarizeChange } from './lineDiff';
 import { blockOpenAtEnd, completedBlock, indentMatters, isMidEdit, LineRange } from './syntaxHeuristics';
 import {
@@ -95,6 +95,7 @@ export class ChangeTracker implements vscode.Disposable {
   private track(doc: vscode.TextDocument): void {
     if (!WATCHED_SCHEMES.has(doc.uri.scheme) || this.files.has(key(doc))) return;
     this.files.set(key(doc), { doc, baseline: doc.getText(), pending: false, pasted: new Set(), lastEditAt: 0, lastEditLines: [] });
+    this.log.debug(`watching ${vscode.workspace.asRelativePath(doc.uri)} (${doc.languageId})`);
   }
 
   private untrack(doc: vscode.TextDocument): void {
@@ -113,16 +114,15 @@ export class ChangeTracker implements vscode.Disposable {
       endLine: c.range.end.line,
       text: c.text,
     }));
-    const undoOrRedo = e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo;
-    if (isExternalEdit(edits, e.document.isDirty, undoOrRedo)) {
-      // A reload or formatter isn't the learner's code: restart from here, so it never counts
-      // as their change. Edits before it are folded in too.
-      watch.baseline = e.document.getText();
-      watch.pending = false;
-      watch.pasted.clear();
-      clearTimeout(watch.timer);
-      this.log.debug(`baseline reset ${vscode.workspace.asRelativePath(e.document.uri)}: reload or formatter, not counted`);
+    if (isExternalEdit(edits)) {
+      // A formatter or replace-all isn't the learner's code: restart from here.
+      this.resetBaseline(watch, 'a formatter, replace-all or rename changed many places at once');
       return;
+    }
+    const undoOrRedo = e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo;
+    if (mayBeReload(e.document.isDirty, undoOrRedo, e.document.uri.scheme)) {
+      // Counted as the learner's edit for now; undone below only if the disk confirms a reload.
+      void this.checkReload(watch, e.document.version);
     }
     // Pastes and completions count: the learner should understand code they bring in.
     // Their own code copied or moved within the file isn't marked as pasted.
@@ -134,6 +134,36 @@ export class ChangeTracker implements vscode.Disposable {
     // While Ponder is off, edits only accumulate; turning it on schedules a check.
     const settings = readSettings();
     if (settings.enabled) this.schedule(watch, settings.timing.pauseMs);
+  }
+
+  /**
+   * Restarts the count from the current text, so what just happened never counts as the
+   * learner's change. Edits before it are folded in too.
+   */
+  private resetBaseline(watch: FileWatch, why: string): void {
+    watch.baseline = watch.doc.getText();
+    watch.pending = false;
+    watch.pasted.clear();
+    clearTimeout(watch.timer);
+    this.log.info(`starting point reset for ${vscode.workspace.asRelativePath(watch.doc.uri)}: ${why}, not counted`);
+  }
+
+  /**
+   * Reads the saved file and compares it with the editor. Equal: VS Code reloaded the file
+   * (git checkout, revert, a change made outside VS Code), so it isn't the learner's change.
+   * Different: a normal edit, which stays counted. If the learner typed meanwhile, it stays
+   * counted too: Ponder can't tell which part was the reload.
+   */
+  private async checkReload(watch: FileWatch, version: number): Promise<void> {
+    let disk: string;
+    try {
+      disk = new TextDecoder().decode(await vscode.workspace.fs.readFile(watch.doc.uri));
+    } catch {
+      return; // can't read it (deleted, permissions): keep the edit
+    }
+    const { doc } = watch;
+    if (doc.isClosed || this.files.get(key(doc)) !== watch || doc.version !== version) return;
+    if (sameAsDisk(doc.getText(), disk)) this.resetBaseline(watch, 'the file was reloaded from disk (git checkout, revert…)');
   }
 
   /** Schedules a check for every file with edits no check has looked at yet. */

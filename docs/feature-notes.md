@@ -43,6 +43,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Feature | Why it matters | Status | Video |
 |---|---|---|---|
 | Pasted code counts | Pasted or AI-completed code is asked about too, with "do you understand what this does?" questions. | ✅ (hint to the model 🔄 #23) | ☐ |
+| Pasting into a brand-new file counts | Create `test.py`, paste a snippet, pause: Ponder asks about it like any other change. | 🔄 #23 | ☐ |
 | Your own copied code isn't "pasted" | Copying a function within the same file counts as your code. | ✅ | ☐ |
 | Whitespace doesn't count | Blank lines, re-indenting and spacing never trigger a question… | ✅ | ☐ |
 | …except Python indentation | Moving a line in or out of a block in Python does count. | ✅ | ☐ |
