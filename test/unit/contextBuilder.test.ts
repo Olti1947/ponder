@@ -83,6 +83,13 @@ describe('buildContext: the prompt', () => {
     expect(buildContext(input()).prompt).not.toContain('already asked');
   });
 
+  it('never calls the person "the learner", so the model does not copy it', () => {
+    const text = numbered(20);
+    for (const focus of ['file', { startLine: 2, endLine: 4 }] as const) {
+      expect(buildContext(input({ before: text, after: text, focus, pastedLines: 2 })).prompt).not.toMatch(/the learner/i);
+    }
+  });
+
   it('lists the categories the model may use', () => {
     expect(buildContext(input()).prompt).toContain('Allowed categories: bug, edge_case.');
   });

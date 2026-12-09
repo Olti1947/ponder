@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ANALYSIS_SCHEMA, MAX_QUESTION_CHARS, parseAnalysis } from '../../src/llm/prompts';
+import { ANALYSIS_SCHEMA, MAX_QUESTION_CHARS, parseAnalysis, SYSTEM_PROMPT } from '../../src/llm/prompts';
 
 const window = { startLine: 1, endLine: 40 };
 const good = {
@@ -50,6 +50,21 @@ describe('parseAnalysis', () => {
     expect(parseAnalysis('Sure! The code looks fine.', window)).toMatchObject({ ask: false, malformed: true });
     expect(parseAnalysis({ answer: 'x' }, window)).toMatchObject({ ask: false, malformed: true });
     expect(parseAnalysis({ ...good, anchor: null }, window)).not.toHaveProperty('malformed');
+  });
+
+  it('discards a question that talks about "the learner" instead of to them, and such hints', () => {
+    const third = { ...good, question: 'What would happen if the learner kept num as a string?' };
+    const r = parseAnalysis(third, window);
+    expect(r.ask === false && r.reason).toContain('instead of to them');
+    expect(r).not.toHaveProperty('malformed'); // a usable reply: declined, not a failure
+    expect(parseAnalysis({ ...good, question: "What does the user's input look like here?" }, window).ask).toBe(false);
+    const hints = parseAnalysis({ ...good, hints: ['Ask what the student expected.', 'Look at line 3.'] }, window);
+    expect(hints.ask && hints.hints).toEqual(['Look at line 3.']);
+  });
+
+  it('asks the person as "you"', () => {
+    expect(SYSTEM_PROMPT).toContain('"you"');
+    expect(parseAnalysis({ ...good, question: 'What would your sort on line 17 do if num stayed a string?' }, window).ask).toBe(true);
   });
 
   it('rejects a category the learner turned off', () => {

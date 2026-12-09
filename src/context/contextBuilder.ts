@@ -69,22 +69,22 @@ export function buildContext(input: ContextInput): AnalysisContext {
   if (wholeFile) {
     parts.push(
       window.startLine === 1 && window.endLine === lineCount
-        ? 'The learner asked for a question about this file as a whole (nothing selected). ' +
+        ? 'They asked for a question about this file as a whole (nothing selected). ' +
             'Ask about whatever part of it is most worth asking about, not only what changed.'
-        : `The learner asked about the whole file, but it is too long to send: you see lines ${window.startLine}–${window.endLine}, ` +
+        : `They asked about the whole file, but it is too long to send: you see lines ${window.startLine}–${window.endLine}, ` +
             'around their latest change. Ask about those lines.',
     );
   }
   if (focus) {
     parts.push(
-      `The learner selected lines ${focus.startLine}–${focus.endLine} and asked for a question about them. ` +
+      `They selected lines ${focus.startLine}–${focus.endLine} and asked for a question about them. ` +
         `Ask about those lines, even if they didn't change.`,
     );
   }
   if (input.pastedLines > 0) {
     parts.push(
       `${input.pastedLines} of the changed lines were pasted or completed rather than typed. ` +
-        `Ask whether the learner understands that code, not why they chose it.`,
+        `Ask whether they understand that code, not why they chose it.`,
     );
   }
   if (input.recentQuestions.length > 0) {
