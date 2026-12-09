@@ -94,8 +94,27 @@ describe('httpFailure', () => {
     expect(httpFailure(429, '{"error":{"code":"insufficient_quota"}}')).toBe('quota');
     expect(httpFailure(402, 'Insufficient Balance')).toBe('quota');
     expect(httpFailure(429, 'slow down')).toBe('rate');
-    expect(httpFailure(404, '')).toBe('model');
+    expect(httpFailure(404, '{"error":{"code":"model_not_found"}}')).toBe('model');
+    expect(httpFailure(404, '{"error":{"message":"model \\"llama9\\" not found, try pulling it first"}}')).toBe('model');
     expect(httpFailure(400, 'The model `x` does not exist')).toBe('model');
     expect(httpFailure(500, '')).toBe('other');
+  });
+
+  it("doesn't blame the model for other 400s, such as a context that is too long", () => {
+    const tooLong = JSON.stringify({
+      error: {
+        message: "This model's maximum context length is 128000 tokens.",
+        type: 'invalid_request_error',
+        param: 'messages',
+        code: 'context_length_exceeded',
+      },
+    });
+    expect(httpFailure(400, tooLong)).toBe('other');
+    expect(httpFailure(400, '{"error":{"type":"invalid_request_error","message":"Invalid schema for response_format"}}')).toBe('other');
+  });
+
+  it('a 404 from a custom server points at the base URL, not the model', () => {
+    expect(httpFailure(404, '404 page not found', true)).toBe('endpoint');
+    expect(httpFailure(404, '404 page not found')).toBe('other');
   });
 });

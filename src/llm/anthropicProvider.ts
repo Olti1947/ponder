@@ -29,7 +29,8 @@ export class AnthropicProvider implements LLMProvider {
 
 function failure(err: unknown): ProviderFailure {
   // Most specific first: all of these extend APIError.
-  if (err instanceof Anthropic.APIUserAbortError) return new ProviderFailure('timeout', 'the call was cancelled');
+  // Ponder aborts only when VS Code shuts down; the SDK's own timeout is APIConnectionTimeoutError.
+  if (err instanceof Anthropic.APIUserAbortError) return new ProviderFailure('cancelled', 'the call was cancelled');
   if (err instanceof Anthropic.APIConnectionTimeoutError) return new ProviderFailure('timeout', 'Anthropic took too long to answer');
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     return new ProviderFailure('auth', 'Anthropic rejected the API key');

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
-import { isGitIgnored } from '../context/gitIgnore';
+import { gitIgnoreStatus, GitIgnoreStatus } from '../context/gitIgnore';
 import { AnalyzeOutcome, QuestionEngine } from '../tutor/questionEngine';
 import { countPasted, EditRange, isExternalEdit, linesAfterEdit, newPastedLines } from './editInfo';
 import { summarizeChange } from './lineDiff';
@@ -51,9 +51,12 @@ interface FileWatch {
   lastEditAt: number;
   /** Lines the last edit ended on, after the edit. */
   lastEditLines: number[];
-  /** Git ignores the file, so it is never sent (checked once, before the first analysis). */
-  gitIgnored?: boolean;
+  /** What git said about the file, once it gave a final answer (checked before the first analysis). */
+  gitIgnored?: Exclude<GitIgnoreStatus, 'retry'>;
 }
+
+/** What "Ask about this code now" did, so the command can say so. */
+export type AskNowOutcome = AnalyzeOutcome | 'excluded' | 'too-long' | 'git-retry' | 'cannot-check' | 'not-watched';
 
 /** Fire just after the cooldown ends, not just before it. */
 const COOLDOWN_MARGIN_MS = 250;
@@ -162,7 +165,7 @@ export class ChangeTracker implements vscode.Disposable {
         enabled: settings.enabled,
         languageId: doc.languageId,
         languages: settings.languages,
-        excluded: isExcluded(doc, settings.excludeGlobs) || watch.gitIgnored === true,
+        excluded: isExcluded(doc, settings.excludeGlobs) || watch.gitIgnored === 'ignored' || watch.gitIgnored === 'cannot-check',
         lineCount: doc.lineCount,
         debugging: vscode.debug.activeDebugSession !== undefined,
         msSinceLastEdit: now - watch.lastEditAt,
@@ -214,11 +217,14 @@ export class ChangeTracker implements vscode.Disposable {
     );
     const pasted = countPasted(text, change.addedLines, watch.pasted);
     if (decision.action === 'analyze') {
-      if (await this.ignoredByGit(watch)) return;
+      const git = await this.gitCheck(watch);
+      if (git === 'retry') {
+        // Git isn't ready: look again after another pause rather than send a file it may ignore.
+        this.schedule(watch, timing.pauseMs);
+        return;
+      }
+      if (git !== 'not-ignored') return;
       this.report(doc, decision, pasted);
-      // The cooldown starts with the call, so other files wait instead of calling meanwhile.
-      // A reply of {"ask": false} keeps it running too: at most one call per cooldown window.
-      this.state = recordQuestion(this.state, decidedAt);
       await this.send(watch, version, text, change.addedLines, pasted);
       return;
     }
@@ -232,7 +238,8 @@ export class ChangeTracker implements vscode.Disposable {
 
   /**
    * Sends the change to the model. Afterwards the baseline moves on, so the same change is
-   * never sent twice, unless the call failed: then it stays pending for the next pause.
+   * never sent twice, unless the call failed: then it stays pending for the next pause. If
+   * another call is running, the change is looked at again once the cooldown allows.
    */
   private async send(
     watch: FileWatch,
@@ -245,9 +252,13 @@ export class ChangeTracker implements vscode.Disposable {
     const outcome = await this.engine.analyze(
       { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus },
       this.shutdown.signal,
+      // The cooldown starts when a call really starts, so other files wait instead of calling
+      // meanwhile. A reply of {"ask": false} keeps it running too: at most one call per window.
+      () => (this.state = recordQuestion(this.state, Date.now())),
     );
     if (outcome === 'busy') {
       this.log.info(`skip ${vscode.workspace.asRelativePath(watch.doc.uri)}: another question is being prepared`);
+      if (watch.pending) this.retryAfterCooldown(watch, readSettings().timing, Date.now());
     } else if (outcome !== 'failed' && this.files.get(key(watch.doc)) === watch) {
       watch.baseline = text;
       watch.pasted.clear();
@@ -262,13 +273,14 @@ export class ChangeTracker implements vscode.Disposable {
    * the cooldown. With a selection the question is about those lines; otherwise about the
    * change, or the code around the cursor if nothing changed. Starts the cooldown like any question.
    */
-  async askNow(editor: vscode.TextEditor): Promise<AnalyzeOutcome | 'excluded' | 'not-watched'> {
+  async askNow(editor: vscode.TextEditor): Promise<AskNowOutcome> {
     const doc = editor.document;
     const watch = this.files.get(key(doc));
     if (!watch) return 'not-watched';
-    const settings = readSettings();
-    if (isExcluded(doc, settings.excludeGlobs) || (await this.ignoredByGit(watch))) return 'excluded';
-    if (doc.lineCount > MAX_LINES) return 'excluded';
+    if (doc.lineCount > MAX_LINES) return 'too-long';
+    if (isExcluded(doc, readSettings().excludeGlobs)) return 'excluded';
+    const git = await this.gitCheck(watch);
+    if (git !== 'not-ignored') return git === 'ignored' ? 'excluded' : git === 'retry' ? 'git-retry' : 'cannot-check';
 
     const text = doc.getText();
     const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
@@ -278,26 +290,24 @@ export class ChangeTracker implements vscode.Disposable {
     const focus = sel.isEmpty ? undefined : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
     // Nothing changed: ask about the code around the cursor instead.
     const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
-    clearTimeout(watch.timer);
-    this.state = recordQuestion(this.state, Date.now());
     return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), focus);
   }
 
-  /** Checks once per file whether git ignores it; such a file is then always skipped as excluded. */
-  private async ignoredByGit(watch: FileWatch): Promise<boolean> {
-    if (watch.gitIgnored === undefined) {
-      const ignored = await isGitIgnored(watch.doc.uri);
-      if (ignored === undefined) {
-        // No answer in time: don't send this time, and ask git again next time.
-        this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: "git didn't say in time whether it ignores this file" });
-        return true;
-      }
-      watch.gitIgnored = ignored;
-    }
-    if (watch.gitIgnored) {
-      this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: 'git ignores this file' });
-    }
-    return watch.gitIgnored;
+  /**
+   * Asks git once per file whether it ignores it, and keeps a final answer. Only `not-ignored`
+   * may be sent; `retry` is asked again next time.
+   */
+  private async gitCheck(watch: FileWatch): Promise<GitIgnoreStatus> {
+    const status = watch.gitIgnored ?? (await gitIgnoreStatus(watch.doc.uri));
+    if (status !== 'retry') watch.gitIgnored = status;
+    const detail: Record<GitIgnoreStatus, string | undefined> = {
+      'not-ignored': undefined,
+      ignored: 'git ignores this file',
+      retry: "git isn't ready to say whether it ignores this file; trying again later",
+      'cannot-check': "Ponder can't check .gitignore for a file on another machine, so it never sends it",
+    };
+    if (detail[status]) this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: detail[status] });
+    return status;
   }
 
   /** Look again when the cooldown ends, so a change made during it isn't lost. */

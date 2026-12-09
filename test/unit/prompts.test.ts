@@ -46,6 +46,12 @@ describe('parseAnalysis', () => {
     }
   });
 
+  it('marks a reply that is not the JSON asked for as malformed, unlike a question Ponder discards', () => {
+    expect(parseAnalysis('Sure! The code looks fine.', window)).toMatchObject({ ask: false, malformed: true });
+    expect(parseAnalysis({ answer: 'x' }, window)).toMatchObject({ ask: false, malformed: true });
+    expect(parseAnalysis({ ...good, anchor: null }, window)).not.toHaveProperty('malformed');
+  });
+
   it('rejects a category the learner turned off', () => {
     const r = parseAnalysis({ ...good, category: 'style' }, window, ['bug', 'edge_case']);
     expect(r.ask === false && r.reason).toContain('turned off');

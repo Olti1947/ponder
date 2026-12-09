@@ -18,7 +18,11 @@ export interface Question {
   concept: string;
 }
 
-export type Analysis = { ask: false; reason?: string } | ({ ask: true } & Question);
+/**
+ * `reason` says why a reply was discarded. `malformed` marks a reply that isn't the JSON asked
+ * for at all, as opposed to a usable reply with a question Ponder can't use.
+ */
+export type Analysis = { ask: false; reason?: string; malformed?: boolean } | ({ ask: true } & Question);
 
 /** Longer than this isn't "at most 2 sentences" any more. */
 export const MAX_QUESTION_CHARS = 280;
@@ -80,6 +84,7 @@ or
 {"ask": true, "category": "${CATEGORIES.join('" | "')}", "question": "…", "anchor": {"startLine": 12, "endLine": 15}, "severity": "info" | "warning", "hints": ["…", "…", "…"], "concept": "…"}`;
 
 const no = (reason: string): Analysis => ({ ask: false, reason });
+const malformed = (reason: string): Analysis => ({ ask: false, reason, malformed: true });
 
 /**
  * Validates a model reply. Anything that isn't a well-formed question about the lines the
@@ -91,10 +96,10 @@ export function parseAnalysis(
   allowed: readonly Category[] = CATEGORIES,
 ): Analysis {
   const value = typeof raw === 'string' ? parseJson(raw) : raw;
-  if (typeof value !== 'object' || value === null) return no('reply is not a JSON object');
+  if (typeof value !== 'object' || value === null) return malformed('reply is not a JSON object');
   const r = value as Record<string, unknown>;
   if (r.ask === false) return { ask: false };
-  if (r.ask !== true) return no('"ask" is missing');
+  if (r.ask !== true) return malformed('"ask" is missing');
 
   if (!CATEGORIES.includes(r.category as Category)) return no(`unknown category ${JSON.stringify(r.category)}`);
   if (!allowed.includes(r.category as Category)) return no(`category ${r.category} is turned off`);

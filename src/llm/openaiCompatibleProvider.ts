@@ -17,6 +17,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     const { url, body } = openaiRequest(this.baseUrl, this.model, prompt, this.mode);
     const label = PROVIDERS[this.id].label;
     let res: Response;
+    let text: string;
     try {
       res = await fetch(url, {
         method: 'POST',
@@ -24,17 +25,25 @@ export class OpenAICompatibleProvider implements LLMProvider {
         body: JSON.stringify(body),
         signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
       });
+      // Inside the try: the timeout can also fire while the reply is still arriving.
+      text = await res.text();
     } catch (err) {
+      if (signal.aborted) throw new ProviderFailure('cancelled', 'the call was cancelled');
       if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
         throw new ProviderFailure('timeout', `${label} took too long to answer`);
       }
       throw new ProviderFailure('network', `could not reach ${label} (${String(err)})`);
     }
 
-    const text = await res.text();
     if (!res.ok) {
-      const kind = httpFailure(res.status, text);
-      throw new ProviderFailure(kind, `${label} returned ${res.status}${kind === 'model' ? ` for model "${this.model}"` : ''}`);
+      const kind = httpFailure(res.status, text, this.id === 'openaiCompatible');
+      const detail =
+        kind === 'model'
+          ? ` for model "${this.model}"`
+          : kind === 'endpoint'
+            ? `: check ponder.openaiCompatible.baseUrl (it usually ends in /v1)`
+            : '';
+      throw new ProviderFailure(kind, `${label} returned ${res.status}${detail}`);
     }
     let json: unknown;
     try {

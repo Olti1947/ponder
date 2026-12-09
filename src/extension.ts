@@ -19,10 +19,11 @@ import { ApiKeyStore } from './llm/secrets';
 import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
 import { modelFor, TIMING_KEYS } from './settings';
-import { AnalyzeOutcome, Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
+import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
-import { ChangeTracker } from './watcher/changeTracker';
+import { AskNowOutcome, ChangeTracker } from './watcher/changeTracker';
+import { MAX_LINES } from './watcher/triggerPolicy';
 
 const BASE_URL_SETTING = 'ponder.openaiCompatible.baseUrl';
 
@@ -108,7 +109,8 @@ export function activate(context: vscode.ExtensionContext): void {
         onProblem({ provider: id, kind: err.kind, message: err.message });
         return { reason: err.message };
       }
-      throw err;
+      // E.g. the OS keychain can't be read (no keyring on Linux): say so instead of failing.
+      return { reason: `couldn't prepare ${PROVIDERS[id].label}: ${String(err)}` };
     }
   };
 
@@ -127,14 +129,17 @@ export function activate(context: vscode.ExtensionContext): void {
     const fix =
       p.kind === 'auth' && p.provider !== 'copilot'
         ? 'Set API key'
-        : p.kind === 'model'
+        : p.kind === 'model' || p.kind === 'endpoint'
           ? 'Open Settings'
           : p.kind === 'other'
             ? 'Show log'
             : 'Switch provider';
     void vscode.window.showWarningMessage(`Ponder: ${p.message}.`, fix).then((choice) => {
       if (choice === 'Set API key') void vscode.commands.executeCommand('ponder.setApiKey');
-      else if (choice === 'Open Settings') void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.models');
+      else if (choice === 'Open Settings') {
+        const setting = p.kind === 'endpoint' ? 'ponder.openaiCompatible.baseUrl' : 'ponder.models';
+        void vscode.commands.executeCommand('workbench.action.openSettings', setting);
+      }
       else if (choice === 'Switch provider') void vscode.commands.executeCommand('ponder.switchProvider');
       else if (choice === 'Show log') log.show(true);
     });
@@ -158,12 +163,15 @@ export function activate(context: vscode.ExtensionContext): void {
         { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
         () => tracker.askNow(editor),
       );
-      const messages: Record<Exclude<AnalyzeOutcome, 'asked'>, string> & Record<'excluded' | 'not-watched', string> = {
+      const messages: Record<Exclude<AskNowOutcome, 'asked'>, string> = {
         declined: 'Nothing worth asking about here right now.',
         stale: 'The code changed while Ponder was thinking. Try again.',
         failed: "Ponder couldn't get a question. The log says why.",
-        busy: 'Ponder is already preparing a question.',
-        excluded: 'Ponder never looks at this file (excluded or ignored by git).',
+        busy: 'Ponder is already preparing a question. Try again in a moment.',
+        excluded: 'Ponder never looks at this file: it matches ponder.excludeGlobs, a built-in exclusion, or .gitignore.',
+        'too-long': `This file is too long for Ponder (over ${MAX_LINES.toLocaleString()} lines).`,
+        'git-retry': "Git isn't ready to say whether it ignores this file. Try again in a moment.",
+        'cannot-check': "Ponder can't check .gitignore for a file on another machine, so it doesn't send it.",
         'not-watched': "Ponder doesn't look at this kind of editor.",
       };
       // Step 4 shows the question in the editor and the side panel; until then it is in the log.

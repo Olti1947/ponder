@@ -52,20 +52,40 @@ export class QuestionEngine {
     return this.current;
   }
 
-  async analyze(req: AnalyzeRequest, signal: AbortSignal): Promise<AnalyzeOutcome> {
+  /** `onStart` runs when the model call really starts (not when it's busy or there's no model). */
+  async analyze(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void = () => {}): Promise<AnalyzeOutcome> {
     // One call at a time: a question about one file at a time, and no burst of calls.
     if (this.busy) return 'busy';
     this.busy = true;
     try {
-      return await this.run(req, signal);
+      return await this.run(req, signal, onStart);
     } finally {
       this.busy = false;
     }
   }
 
-  private async run(req: AnalyzeRequest, signal: AbortSignal): Promise<AnalyzeOutcome> {
+  /** Logs a failed call; problems the learner can fix, or that keep happening, reach the status bar. */
+  private fail(provider: ProviderId, f: ProviderFailure): AnalyzeOutcome {
+    this.failures++;
+    this.log.warn(`${provider} call failed (${f.kind}): ${f.message}`);
+    if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model' || f.kind === 'endpoint') {
+      this.onProblem({ provider, kind: f.kind, message: f.message });
+    } else if (this.failures >= FAILURES_BEFORE_PROBLEM) {
+      // Any failure that keeps happening (a rejected request, an unreachable server, replies
+      // that aren't JSON) means no questions at all; the learner should see that.
+      this.onProblem({ provider, kind: 'other', message: `${this.failures} calls in a row failed. Last: ${f.message}` });
+    }
+    return 'failed';
+  }
+
+  private async run(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void): Promise<AnalyzeOutcome> {
     const name = vscode.workspace.asRelativePath(req.doc.uri);
-    const lookup = await this.getProvider();
+    let lookup: ProviderLookup;
+    try {
+      lookup = await this.getProvider();
+    } catch (err) {
+      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
+    }
     if ('reason' in lookup) {
       this.log.info(`no model to ask: ${lookup.reason}`);
       return 'failed';
@@ -92,27 +112,28 @@ export class QuestionEngine {
 
     let analysis: Analysis;
     const started = Date.now();
+    onStart();
     try {
       analysis = parseAnalysis(await provider.analyze(context.prompt, signal), context.window, categories);
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
-      this.failures++;
-      this.log.warn(`${provider.id} call failed (${f.kind}): ${f.message}`);
-      if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model') {
-        this.onProblem({ provider: provider.id, kind: f.kind, message: f.message });
-      } else if (this.failures >= FAILURES_BEFORE_PROBLEM) {
-        // Any failure that keeps happening (a rejected request, an unreachable server) means
-        // no questions at all; the learner should see that, not just the log.
-        this.onProblem({ provider: provider.id, kind: 'other', message: `${this.failures} calls in a row failed. Last: ${f.message}` });
+      if (f.kind === 'cancelled') {
+        this.log.debug(`${provider.id} call cancelled`);
+        return 'failed';
       }
-      return 'failed';
+      return this.fail(provider.id, f);
+    }
+    // A reply that isn't the JSON Ponder asked for: the model isn't working for Ponder, so it
+    // counts as a failure, and the change stays pending.
+    if (!analysis.ask && analysis.malformed) {
+      return this.fail(provider.id, new ProviderFailure('other', `the model's reply wasn't usable: ${analysis.reason}`));
     }
     this.failures = 0;
     this.onProblem(undefined);
     const took = `${((Date.now() - started) / 1000).toFixed(1)} s`;
 
     if (!analysis.ask) {
-      this.log.info(`model declined ${name} (${took})${analysis.reason ? `: invalid reply, ${analysis.reason}` : ''}`);
+      this.log.info(`model declined ${name} (${took})${analysis.reason ? `: reply discarded, ${analysis.reason}` : ''}`);
       return 'declined';
     }
     if (anchorChanged(req.after, req.doc.getText(), analysis.anchor)) {

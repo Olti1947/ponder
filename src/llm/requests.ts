@@ -89,15 +89,31 @@ export function openaiText(json: unknown): { text: string } | { error: string } 
 }
 
 /** What went wrong with a call, so Ponder can tell the learner what to fix. */
-export type FailureKind = 'auth' | 'quota' | 'rate' | 'model' | 'network' | 'timeout' | 'other';
+/**
+ * What went wrong with a call. `endpoint`: the custom base URL looks wrong. `cancelled`: Ponder
+ * stopped the call itself (VS Code shutting down), which is no failure.
+ */
+export type FailureKind = 'auth' | 'quota' | 'rate' | 'model' | 'endpoint' | 'network' | 'timeout' | 'cancelled' | 'other';
+
+/** The error body says the model doesn't exist (OpenAI `model_not_found`, Ollama "model … not found"). */
+function unknownModel(body: string): boolean {
+  try {
+    const error = (JSON.parse(body) as { error?: { code?: unknown; param?: unknown } }).error;
+    if (error?.code === 'model_not_found' || (error?.param === 'model' && error.code !== 'context_length_exceeded')) return true;
+  } catch {
+    // not JSON: fall back to the text
+  }
+  return /model_not_found|model\b[^.\n]{0,80}\b(not found|does not exist|doesn't exist|is not supported)/i.test(body);
+}
 
 /** Classifies an HTTP error from an OpenAI-compatible endpoint. */
-export function httpFailure(status: number, body: string): FailureKind {
+export function httpFailure(status: number, body: string, customEndpoint = false): FailureKind {
   if (status === 401 || status === 403) return 'auth';
-  if (status === 404) return 'model';
+  if ((status === 404 || status === 400) && unknownModel(body)) return 'model';
+  // A 404 that isn't about the model: on a custom server the URL is usually missing `/v1`.
+  if (status === 404) return customEndpoint ? 'endpoint' : 'other';
   // OpenAI and others report an empty balance as 429 `insufficient_quota`; DeepSeek uses 402.
   if (status === 402 || (status === 429 && /insufficient_quota|quota|billing|balance/i.test(body))) return 'quota';
   if (status === 429) return 'rate';
-  if (status === 400 && /model/i.test(body) && /not (found|exist|supported)|invalid/i.test(body)) return 'model';
   return 'other';
 }

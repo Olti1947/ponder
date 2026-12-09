@@ -52,6 +52,7 @@ export class CopilotProvider implements LLMProvider {
       if (timeout.aborted) throw new ProviderFailure('timeout', 'Copilot took too long to answer');
       return text;
     } catch (err) {
+      if (signal.aborted) throw new ProviderFailure('cancelled', 'the call was cancelled');
       throw failure(err, timeout.aborted);
     } finally {
       timeout.removeEventListener('abort', cancel);
