@@ -23,6 +23,8 @@ export interface ContextInput {
   pastedLines: number;
   /** Questions asked earlier this session, most recent last. */
   recentQuestions: readonly string[];
+  /** 1-based, inclusive: lines the learner selected and asked about. The window centres on them. */
+  focus?: { startLine: number; endLine: number };
 }
 
 export interface AnalysisContext {
@@ -36,7 +38,8 @@ export interface AnalysisContext {
 export function buildContext(input: ContextInput): AnalysisContext {
   const lines = splitLines(input.after);
   const lineCount = lines.length;
-  const window = pickWindow(lineCount, changedLines(input));
+  const focus = input.focus && clampRange(input.focus, lineCount);
+  const window = pickWindow(lineCount, focus ? [focus.startLine, focus.endLine] : changedLines(input));
 
   const width = String(window.endLine).length;
   const shown = lines
@@ -50,6 +53,12 @@ export function buildContext(input: ContextInput): AnalysisContext {
     `What changed since the last question (unified diff):`,
     `<diff>\n${escapeTags(diffText(input))}\n</diff>`,
   ];
+  if (focus) {
+    parts.push(
+      `The learner selected lines ${focus.startLine}–${focus.endLine} and asked for a question about them. ` +
+        `Ask about those lines, even if they didn't change.`,
+    );
+  }
   if (input.pastedLines > 0) {
     parts.push(
       `${input.pastedLines} of the changed lines were pasted or completed rather than typed. ` +
@@ -61,6 +70,11 @@ export function buildContext(input: ContextInput): AnalysisContext {
     parts.push(`Questions already asked this session (don't repeat them):\n${list}`);
   }
   return { prompt: parts.join('\n\n'), window, lineCount };
+}
+
+function clampRange(r: { startLine: number; endLine: number }, lineCount: number) {
+  const startLine = Math.min(Math.max(1, r.startLine), lineCount);
+  return { startLine, endLine: Math.min(Math.max(startLine, r.endLine), lineCount) };
 }
 
 /** Lines of the text; a final newline doesn't start another line. */

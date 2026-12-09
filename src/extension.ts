@@ -144,7 +144,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('ponder.askNow', async () => {
       const editor = vscode.window.activeTextEditor;
       if (!editor) {
-        vscode.window.showInformationMessage('Ponder: open a file to ask about.');
+        vscode.window.showInformationMessage('Ponder: open a file, or select some code, to ask about.');
         return;
       }
       const outcome = await vscode.window.withProgress(

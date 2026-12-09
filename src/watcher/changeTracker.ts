@@ -240,9 +240,10 @@ export class ChangeTracker implements vscode.Disposable {
     text: string,
     addedLines: ReadonlySet<number>,
     pastedLines: number,
+    focus?: { startLine: number; endLine: number },
   ): Promise<AnalyzeOutcome> {
     const outcome = await this.engine.analyze(
-      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines },
+      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus },
       this.shutdown.signal,
     );
     if (outcome === 'busy') {
@@ -257,8 +258,9 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   /**
-   * "Ponder: Ask about this file now": analyzes the file without waiting for a pause, a
-   * threshold or the cooldown. Starts the cooldown like any question.
+   * "Ponder: Ask about this code now": analyzes without waiting for a pause, a threshold or
+   * the cooldown. With a selection the question is about those lines; otherwise about the
+   * change, or the code around the cursor if nothing changed. Starts the cooldown like any question.
    */
   async askNow(editor: vscode.TextEditor): Promise<AnalyzeOutcome | 'excluded' | 'not-watched'> {
     const doc = editor.document;
@@ -270,11 +272,15 @@ export class ChangeTracker implements vscode.Disposable {
 
     const text = doc.getText();
     const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
+    const sel = editor.selection;
+    // A selection ending at the start of a line (whole lines selected) doesn't include that line.
+    const lastLine = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line - 1 : sel.end.line;
+    const focus = sel.isEmpty ? undefined : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
     // Nothing changed: ask about the code around the cursor instead.
-    const focus = change.addedLines.size > 0 ? change.addedLines : new Set([editor.selection.active.line]);
+    const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
     clearTimeout(watch.timer);
     this.state = recordQuestion(this.state, Date.now());
-    return this.send(watch, doc.version, text, focus, countPasted(text, change.addedLines, watch.pasted));
+    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), focus);
   }
 
   /** Checks once per file whether git ignores it; such a file is then always skipped as excluded. */

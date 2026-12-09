@@ -19,7 +19,7 @@ export class PonderStatusBar implements vscode.Disposable {
     this.item.command = view.command;
     const tooltip = new vscode.MarkdownString(view.tooltip);
     tooltip.isTrusted = {
-      enabledCommands: ['ponder.toggle', 'ponder.switchProvider', 'ponder.setApiKey', 'workbench.action.openSettings'],
+      enabledCommands: ['ponder.askNow', 'ponder.toggle', 'ponder.switchProvider', 'ponder.setApiKey', 'workbench.action.openSettings'],
     };
     this.item.tooltip = tooltip;
     this.item.backgroundColor = view.warning ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;

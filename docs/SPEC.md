@@ -127,7 +127,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - **Hover:** hovering the gutter icon previews the question.
 - **Commands:**
   - `Ponder: Toggle`
-  - `Ponder: Ask about this file now` (manual trigger: skips the pause, threshold and cooldown; asks about the change, or the code around the cursor if nothing changed)
+  - `Ponder: Ask about this code now` (manual trigger, `Cmd+Alt+P` / `Ctrl+Alt+P`, editor right-click menu, status bar tooltip: skips the pause, threshold and cooldown; asks about the selected lines, else the change, else the code around the cursor)
   - `Ponder: Set session goal`
   - `Ponder: Summarize session`
   - `Ponder: Switch provider` (quick pick with each provider's status; finishes missing setup)

@@ -47,10 +47,32 @@
       },
       {
         "command": "ponder.askNow",
-        "title": "Ask about this file now",
+        "title": "Ask about this code now",
         "category": "Ponder"
       }
     ],
+    "keybindings": [
+      {
+        "command": "ponder.askNow",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "editorTextFocus"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "ponder.askNow",
+          "group": "ponder@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ponder.askNow",
+          "when": "editorIsOpen"
+        }
+      ]
+    },
     "configuration": {
       "title": "Ponder",
       "properties": {

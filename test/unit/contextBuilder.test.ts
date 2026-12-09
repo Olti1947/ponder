@@ -87,6 +87,14 @@ describe('buildContext: the prompt', () => {
     expect(buildContext(input({ before: text, after: text, addedLines: new Set([0]) })).prompt).toContain('no changes since the last question');
   });
 
+  it('a selection the learner asked about is named in the prompt and centres the window', () => {
+    const text = numbered(1_000);
+    const c = buildContext(input({ before: text, after: text, addedLines: new Set([10]), focus: { startLine: 700, endLine: 710 } }));
+    expect(c.prompt).toContain('selected lines 700–710');
+    expect(c.window.startLine).toBeLessThanOrEqual(700);
+    expect(c.window.endLine).toBeGreaterThanOrEqual(710);
+  });
+
   it('shortens a very long diff and says so, instead of cutting it silently', () => {
     const big = numbered(2_000);
     const { prompt } = buildContext(input({ before: '', after: big, addedLines: new Set([0]) }));

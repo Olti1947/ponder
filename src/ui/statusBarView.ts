@@ -64,7 +64,7 @@ export function statusBarView(s: StatusBarState): StatusBarView {
     tooltip:
       `**Ponder is on** · ${FREQUENCY_LABEL[s.frequency]} frequency\n\n` +
       `Model: ${PROVIDERS[id].label} · ${model}\n\n` +
-      `${destinationOf(id, s.compatibleBaseUrl)}\n\n${links}`,
+      `${destinationOf(id, s.compatibleBaseUrl)}\n\n[Ask about this code now](command:ponder.askNow) · ${links}`,
     warning: false,
     command: 'ponder.toggle',
   };

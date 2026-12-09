@@ -15,6 +15,8 @@ export interface AnalyzeRequest {
   after: string;
   addedLines: ReadonlySet<number>;
   pastedLines: number;
+  /** 1-based lines the learner selected and asked about. */
+  focus?: { startLine: number; endLine: number };
 }
 
 /** A provider ready to call, or why there is none. */
@@ -74,6 +76,7 @@ export class QuestionEngine {
       addedLines: req.addedLines,
       pastedLines: req.pastedLines,
       recentQuestions: this.recent,
+      focus: req.focus,
     });
     // Sizes and ranges only: the code itself never goes to the log.
     this.log.debug(
