@@ -56,7 +56,7 @@
         "command": "ponder.askNow",
         "key": "ctrl+alt+p",
         "mac": "cmd+alt+p",
-        "when": "editorTextFocus && (resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote)"
+        "when": "config.ponder.enabled && editorTextFocus && (resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote)"
       }
     ],
     "menus": {
@@ -64,7 +64,7 @@
         {
           "command": "ponder.askNow",
           "group": "ponder@1",
-          "when": "resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote"
+          "when": "config.ponder.enabled && (resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote)"
         }
       ],
       "commandPalette": [

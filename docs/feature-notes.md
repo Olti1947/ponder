@@ -13,6 +13,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Ask right now | **Ponder: Ask about this code now** skips the pause, threshold and cooldown. | 🔄 #23 | ☐ |
 | Keyboard shortcut | `Cmd+Alt+P` (macOS) / `Ctrl+Alt+P` (Windows, Linux) while the editor has focus. | 🔄 #23 | ☐ |
 | Right-click menu | Right-click in the editor → **Ponder: Ask about this code now**. | 🔄 #23 | ☐ |
+| Off means off | While Ponder is off, the shortcut and right-click entry disappear; the command in the palette offers **Turn on and ask**. Nothing is sent while off. | 🔄 #23 | ☐ |
 | Ask about a selection | Select lines first: the question is about those lines, even unchanged ones. | 🔄 #23 | ☐ |
 | No selection = whole file | With nothing selected, the question can be about any part of the file (files up to 1,000 lines are sent whole). | 🔄 #23 | ☐ |
 | "Ready for a question?" | When Ponder isn't sure your code is finished, it offers instead of asking. Click to get the question. | 🕒 step 4 | ☐ |

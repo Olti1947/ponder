@@ -154,6 +154,14 @@ export function activate(context: vscode.ExtensionContext): void {
     tracker,
     vscode.commands.registerCommand('ponder.showLog', () => log.show(true)),
     vscode.commands.registerCommand('ponder.askNow', async () => {
+      // Off means off: nothing is sent, even on request. The command stays in the palette so
+      // the learner can find it, and turning Ponder on is one click away.
+      if (!readSettings().enabled) {
+        const choice = await vscode.window.showInformationMessage('Ponder is off.', 'Turn on and ask');
+        if (!choice) return;
+        await toggleEnabled();
+        await refresh();
+      }
       const editor = vscode.window.activeTextEditor;
       if (!editor) {
         vscode.window.showInformationMessage('Ponder: open a file, or select some code, to ask about.');
