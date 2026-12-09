@@ -1,0 +1,82 @@
+# Ponder: features users might not notice
+
+Notes for the video tutorial. Each entry is something a learner won't discover by just
+using Ponder: a shortcut, a hidden setting, or behaviour that explains why Ponder did (or
+didn't) ask. Updated with every PR that adds such a feature.
+
+**Status:** ✅ in `develop` · 🔄 in an open PR · 🕒 planned. Tick **Video** once it's covered.
+
+## Asking on demand
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| Ask right now | **Ponder: Ask about this code now** skips the pause, threshold and cooldown. | 🔄 #23 | ☐ |
+| Keyboard shortcut | `Cmd+Alt+P` (macOS) / `Ctrl+Alt+P` (Windows, Linux) while the editor has focus. | 🔄 #23 | ☐ |
+| Right-click menu | Right-click in the editor → **Ponder: Ask about this code now**. | 🔄 #23 | ☐ |
+| Ask about a selection | Select lines first: the question is about those lines, even unchanged ones. | 🔄 #23 | ☐ |
+| No change, no selection | Ponder asks about the code around the cursor. | 🔄 #23 | ☐ |
+| "Ready for a question?" | When Ponder isn't sure your code is finished, it offers instead of asking. Click to get the question. | 🕒 step 4 | ☐ |
+
+## The status bar item
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| Click to turn on/off | Clicking `🦉 Ponder · Medium` toggles Ponder. | ✅ | ☐ |
+| Hover for details | The tooltip shows the model, where your code is sent, and links: Ask now, Turn off, Switch provider, Set API key, Settings. | ✅ (Ask now 🔄 #23) | ☐ |
+| Warning colour means "fix me" | `Ponder · Set up` on a warning background: no model ready, or a key was rejected / quota used up. Clicking opens **Switch provider**. It clears once a call works or you change the key, provider or model. | ✅ (call problems 🔄 #23) | ☐ |
+| Frequency at a glance | The label shows Low / Medium / High / Custom. | ✅ | ☐ |
+
+## How often Ponder asks
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| Frequency presets | `ponder.frequency`: Low, Medium (default), High. Each sets pause, minimum changed lines and cooldown. | ✅ | ☐ |
+| Custom timing | Change Pause Seconds, Min Changed Lines or Cooldown Minutes and the frequency switches to **Custom** by itself. Picking a preset again overwrites them. | ✅ | ☐ |
+| One question per cooldown | After a question, Ponder waits for the cooldown (3 min at Medium), even when the model found nothing worth asking. | 🔄 #23 | ☐ |
+| Finishing a block counts | Closing a function, class or loop can trigger a question even below the line threshold. | ✅ | ☐ |
+| Debugging pauses Ponder | No questions during a debug session; changes made meanwhile are checked when it ends. | ✅ | ☐ |
+| Back-off | Dismiss 3 questions in a row and the cooldown doubles. | 🕒 step 5 | ☐ |
+
+## What counts as "your change"
+
+| Feature | Why it matters | Status | Video |
+|---|---|---|---|
+| Pasted code counts | Pasted or AI-completed code is asked about too, with "do you understand what this does?" questions. | ✅ (hint to the model 🔄 #23) | ☐ |
+| Your own copied code isn't "pasted" | Copying a function within the same file counts as your code. | ✅ | ☐ |
+| Whitespace doesn't count | Blank lines, re-indenting and spacing never trigger a question… | ✅ | ☐ |
+| …except Python indentation | Moving a line in or out of a block in Python does count. | ✅ | ☐ |
+| Moving code doesn't count | Cut-and-paste of a function to elsewhere is not a change. | ✅ | ☐ |
+| Reloads and formatters don't count | `git checkout`, revert, Format Document and Replace All reset the starting point instead. | ✅ | ☐ |
+| Questions about edited lines are dropped | If you change the lines while Ponder is thinking, that question is thrown away. | 🔄 #23 | ☐ |
+
+## Privacy and files Ponder ignores
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| Secrets are never sent | `.env*` and `**/secrets/**` are always excluded, whatever the settings say. | ✅ | ☐ |
+| Gitignored files are never sent | Anything git ignores is skipped. | 🔄 #23 | ☐ |
+| Exclude more files | `ponder.excludeGlobs`, e.g. `**/generated/**`. | ✅ | ☐ |
+| Only some languages | `ponder.languages`, e.g. `["python"]`. Markdown, JSON and plain text are ignored unless listed. | ✅ | ☐ |
+| Large files are skipped | Files over 10,000 lines. | ✅ | ☐ |
+| Only part of a big file is sent | Files over 300 lines: about 150 lines around the change. | 🔄 #23 | ☐ |
+| Where your code goes | The status bar tooltip and the provider picker say who receives your code. | ✅ | ☐ |
+| A repo can't redirect your code | Provider, models and endpoint are user settings only; a cloned repo's `.vscode/settings.json` can't change them. | ✅ | ☐ |
+
+## Models and keys
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| No key needed | GitHub Copilot is the default (Copilot Free works; free Pro for students). VS Code asks once to allow Ponder. | ✅ (calls 🔄 #23) | ☐ |
+| Automatic provider | `auto` uses Copilot, else the first saved key (Anthropic → OpenAI → Gemini → DeepSeek), else a custom endpoint. | ✅ | ☐ |
+| Keys stay in the OS keychain | **Ponder: Set API key**; never in settings files. One key per vendor. | ✅ | ☐ |
+| Wrong-vendor key warning | Pasting an Anthropic key under OpenAI (etc.) is caught. | ✅ | ☐ |
+| Free options | A Gemini key has a free tier; a local model via Ollama is free and keeps code on your machine. | ✅ | ☐ |
+| Local models (Ollama, LM Studio) | Set `ponder.openaiCompatible.baseUrl` (e.g. `http://localhost:11434/v1`) and the model in `ponder.models`. Tooltip says "Your code stays on this machine". | ✅ (calls 🔄 #23) | ☐ |
+| Choose a model | `ponder.models`, e.g. `{ "anthropic": "claude-sonnet-5-5" }`. Defaults are small, cheap models. | ✅ | ☐ |
+
+## Troubleshooting
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| "Why didn't Ponder ask?" | **Ponder: Show log**. Each pause shows the decision and its reason. | ✅ | ☐ |
+| More detail | In the Output panel, gear icon → Debug (or **Developer: Set Log Level** → Ponder) to see routine skips and what was sent (sizes, never your code). | ✅ | ☐ |
