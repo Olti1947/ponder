@@ -54,9 +54,13 @@ export function mayBeReload(dirtyAfter: boolean, undoOrRedo: boolean, scheme: st
   return !dirtyAfter && !undoOrRedo && scheme !== 'untitled';
 }
 
-/** The editor's text equals the saved file: a reload. VS Code drops a UTF-8 byte order mark when it reads a file. */
+/**
+ * The editor's text equals the saved file: a reload. Line endings don't count (VS Code turns
+ * mixed ones into one kind when it loads a file), nor does a byte order mark, which it drops.
+ */
 export function sameAsDisk(editorText: string, diskText: string): boolean {
-  return editorText === diskText.replace(/^\uFEFF/, '');
+  const normal = (s: string) => s.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+  return normal(editorText) === normal(diskText);
 }
 
 const nonBlankLines = (s: string) =>

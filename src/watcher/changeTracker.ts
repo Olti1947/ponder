@@ -5,6 +5,7 @@ import { toPathGlob } from '../context/exclusions';
 import { gitIgnoreStatus, GitIgnoreStatus } from '../context/gitIgnore';
 import { AnalyzeOutcome, QuestionEngine } from '../tutor/questionEngine';
 import { countPasted, EditRange, isExternalEdit, linesAfterEdit, mayBeReload, newPastedLines, sameAsDisk } from './editInfo';
+import { Closed, MOVE_MS, pickResume, prune } from './fileMemory';
 import { summarizeChange } from './lineDiff';
 import { blockOpenAtEnd, completedBlock, indentMatters, isMidEdit, LineRange } from './syntaxHeuristics';
 import {
@@ -53,7 +54,15 @@ interface FileWatch {
   lastEditLines: number[];
   /** What git said about the file, once it gave a final answer (checked before the first analysis). */
   gitIgnored?: Exclude<GitIgnoreStatus, 'retry'>;
+  /** When this document was opened, and last saved. */
+  openedAt: number;
+  savedAt: number;
+  /** A running check whether the last edit was a reload from disk; a pause waits for it. */
+  reloadCheck?: Promise<void>;
 }
+
+/** After a possible reload matches the disk, wait this long for a save event that would explain the match. */
+const SAVE_SETTLE_MS = 500;
 
 /** What "Ask about this code now" did, so the command can say so. */
 export type AskNowOutcome = AnalyzeOutcome | 'excluded' | 'too-long' | 'git-retry' | 'cannot-check' | 'not-watched';
@@ -68,6 +77,8 @@ const COOLDOWN_MARGIN_MS = 250;
  */
 export class ChangeTracker implements vscode.Disposable {
   private readonly files = new Map<string, FileWatch>();
+  /** Files whose document closed recently, so a reopen, rename or Save As can continue them. */
+  private readonly closed = new Map<string, Closed<FileWatch>>();
   private state: PolicyState = INITIAL_STATE;
   private readonly disposables: vscode.Disposable[];
   /** Cancels a call in flight when the extension shuts down. */
@@ -82,6 +93,10 @@ export class ChangeTracker implements vscode.Disposable {
       vscode.workspace.onDidOpenTextDocument((doc) => this.track(doc)),
       vscode.workspace.onDidCloseTextDocument((doc) => this.untrack(doc)),
       vscode.workspace.onDidChangeTextDocument((e) => this.onEdit(e)),
+      vscode.workspace.onDidSaveTextDocument((doc) => {
+        const watch = this.files.get(key(doc));
+        if (watch) watch.savedAt = Date.now();
+      }),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration(`${SECTION}.enabled`)) this.checkPending();
       }),
@@ -94,13 +109,65 @@ export class ChangeTracker implements vscode.Disposable {
 
   private track(doc: vscode.TextDocument): void {
     if (!WATCHED_SCHEMES.has(doc.uri.scheme) || this.files.has(key(doc))) return;
-    this.files.set(key(doc), { doc, baseline: doc.getText(), pending: false, pasted: new Set(), lastEditAt: 0, lastEditLines: [] });
+    const now = Date.now();
+    const text = doc.getText();
+    const prev = pickResume(this.closed.values(), key(doc), text, now);
+    this.closed.delete(key(doc)); // either continued below, or stale: the file changed meanwhile
+    if (prev) {
+      this.closed.delete(prev.key);
+      this.adopt(prev.state, doc, prev.key);
+      return;
+    }
+    this.files.set(key(doc), {
+      doc,
+      baseline: text,
+      pending: false,
+      pasted: new Set(),
+      lastEditAt: 0,
+      lastEditLines: [],
+      openedAt: now,
+      savedAt: 0,
+    });
     this.log.debug(`watching ${vscode.workspace.asRelativePath(doc.uri)} (${doc.languageId})`);
   }
 
+  /**
+   * Remembers a closing document: VS Code closes and reopens documents when their language
+   * changes, on Save As and on rename, and the changes Ponder hasn't looked at must survive.
+   */
   private untrack(doc: vscode.TextDocument): void {
-    clearTimeout(this.files.get(key(doc))?.timer);
+    const watch = this.files.get(key(doc));
+    if (!watch) return;
+    clearTimeout(watch.timer);
+    watch.timer = undefined;
     this.files.delete(key(doc));
+    const now = Date.now();
+    const text = doc.getText();
+
+    // Save As or rename may open the new document first: hand over to it if it is that one,
+    // opened moments ago with the same text and not edited yet.
+    for (const [k, other] of this.files) {
+      if (other.lastEditAt === 0 && now - other.openedAt <= MOVE_MS && text !== '' && other.doc.getText() === text) {
+        this.files.delete(k);
+        this.adopt(watch, other.doc, key(doc));
+        return;
+      }
+    }
+    this.closed.set(key(doc), { key: key(doc), text, closedAt: now, state: watch });
+    prune(this.closed, now);
+  }
+
+  /** Continues `watch` in `doc`, which is the same file reopened or the file under its new name. */
+  private adopt(watch: FileWatch, doc: vscode.TextDocument, fromKey: string): void {
+    const moved = fromKey !== key(doc);
+    watch.doc = doc;
+    // A new path may be ignored by git where the old one wasn't (or was untitled).
+    if (moved) watch.gitIgnored = undefined;
+    this.files.set(key(doc), watch);
+    const name = vscode.workspace.asRelativePath(doc.uri);
+    this.log.debug(`continuing ${name} (${doc.languageId})${moved ? `, moved from ${fromKey}` : ''}`);
+    const settings = readSettings();
+    if (watch.pending && settings.enabled) this.schedule(watch, settings.timing.pauseMs);
   }
 
   private onEdit(e: vscode.TextDocumentChangeEvent): void {
@@ -121,8 +188,8 @@ export class ChangeTracker implements vscode.Disposable {
     }
     const undoOrRedo = e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo;
     if (mayBeReload(e.document.isDirty, undoOrRedo, e.document.uri.scheme)) {
-      // Counted as the learner's edit for now; undone below only if the disk confirms a reload.
-      void this.checkReload(watch, e.document.version);
+      // Counted as the learner's edit for now; undone only if the disk confirms a reload.
+      watch.reloadCheck = this.checkReload(watch, e.document.version, Date.now());
     }
     // Pastes and completions count: the learner should understand code they bring in.
     // Their own code copied or moved within the file isn't marked as pasted.
@@ -154,16 +221,22 @@ export class ChangeTracker implements vscode.Disposable {
    * Different: a normal edit, which stays counted. If the learner typed meanwhile, it stays
    * counted too: Ponder can't tell which part was the reload.
    */
-  private async checkReload(watch: FileWatch, version: number): Promise<void> {
+  private async checkReload(watch: FileWatch, version: number, editedAt: number): Promise<void> {
+    const { doc } = watch;
     let disk: string;
     try {
-      disk = new TextDecoder().decode(await vscode.workspace.fs.readFile(watch.doc.uri));
+      // Decoded the way VS Code reads this file, so a non-UTF-8 file can match too.
+      disk = await vscode.workspace.decode(await vscode.workspace.fs.readFile(doc.uri), { encoding: doc.encoding });
     } catch {
-      return; // can't read it (deleted, permissions): keep the edit
+      return; // can't read or decode it (deleted, binary): keep the edit
     }
-    const { doc } = watch;
-    if (doc.isClosed || this.files.get(key(doc)) !== watch || doc.version !== version) return;
-    if (sameAsDisk(doc.getText(), disk)) this.resetBaseline(watch, 'the file was reloaded from disk (git checkout, revert…)');
+    const stillSame = () => !doc.isClosed && this.files.get(key(doc)) === watch && doc.version === version;
+    if (!stillSame() || !sameAsDisk(doc.getText(), disk)) return;
+    // A save right after the edit (auto-save, Cmd+S) also makes the disk match. Give its save
+    // event a moment to arrive: a save after the edit means it was the learner's edit after all.
+    await new Promise((resolve) => setTimeout(resolve, SAVE_SETTLE_MS));
+    if (!stillSame() || watch.savedAt >= editedAt) return;
+    this.resetBaseline(watch, 'the file was reloaded from disk (git checkout, revert…)');
   }
 
   /** Schedules a check for every file with edits no check has looked at yet. */
@@ -184,6 +257,8 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   private async onPause(watch: FileWatch): Promise<void> {
+    // A reload check still running decides whether the last edit counts: wait for it.
+    if (watch.reloadCheck) await watch.reloadCheck;
     const { doc } = watch;
     if (doc.isClosed || this.files.get(key(doc)) !== watch) return;
     const settings = readSettings();
@@ -360,6 +435,7 @@ export class ChangeTracker implements vscode.Disposable {
 
   dispose(): void {
     this.shutdown.abort();
+    this.closed.clear();
     for (const watch of this.files.values()) clearTimeout(watch.timer);
     this.files.clear();
     for (const d of this.disposables) d.dispose();

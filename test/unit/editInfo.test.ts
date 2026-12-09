@@ -77,6 +77,12 @@ describe('reloads from disk', () => {
     expect(sameAsDisk('x = 1\n', 'x = 1\n')).toBe(true);
     expect(sameAsDisk('x = 1\n', '\uFEFFx = 1\n')).toBe(true);
   });
+
+  it('line endings VS Code normalised on load still match', () => {
+    expect(sameAsDisk('a\nb\nc\n', 'a\r\nb\nc\r\n')).toBe(true);
+    expect(sameAsDisk('a\r\nb\r\n', 'a\nb\n')).toBe(true);
+    expect(sameAsDisk('a\nb\n', 'a\nc\n')).toBe(false);
+  });
 });
 
 describe('pastedLines: what a paste or completion inserted', () => {

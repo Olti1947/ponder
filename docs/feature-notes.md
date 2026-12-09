@@ -44,6 +44,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 |---|---|---|---|
 | Pasted code counts | Pasted or AI-completed code is asked about too, with "do you understand what this does?" questions. | ✅ (hint to the model 🔄 #23) | ☐ |
 | Pasting into a brand-new file counts | Create `test.py`, paste a snippet, pause: Ponder asks about it like any other change. | 🔄 #23 | ☐ |
+| Scratch files keep their changes | Write or paste in an untitled file (Cmd+N), then Save As `foo.py`, rename it, or change its language: Ponder still counts what it hadn't checked yet. | 🔄 #23 | ☐ |
 | Your own copied code isn't "pasted" | Copying a function within the same file counts as your code. | ✅ | ☐ |
 | Whitespace doesn't count | Blank lines, re-indenting and spacing never trigger a question… | ✅ | ☐ |
 | …except Python indentation | Moving a line in or out of a block in Python does count. | ✅ | ☐ |
