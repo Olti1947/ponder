@@ -119,12 +119,29 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 
 ## 8. Learner profile & progress
 
-Stored locally (VS Code `globalState` or a JSON file in the extension's storage dir):
+Stored locally (VS Code `globalState` or a JSON file in the extension's storage dir). Nothing here leaves the learner's computer unless they join a class (§14).
 
-- Self-declared level: beginner / intermediate / advanced (set on first run).
-- Per-concept stats: times asked, answered correctly, partly, wrong.
+- **Results, not answers.** Each answered question becomes one result record; the answer text, the code and the question text (which names the learner's variables and lines) are never stored:
+
+  | Field | Example | Why |
+  |---|---|---|
+  | `concept` | `bounds checking` | What comprehension is measured against |
+  | `category` | `edge_case` | Groups results by learning goal (§4) |
+  | `result` | `yes` / `partly` / `no` / `dismissed` | The comprehension signal, from `answerEvaluator` |
+  | `hints` | `0`–`3` | How much help it took |
+  | `pasted` | `true` / `false` | Whether the question was about code they didn't type |
+  | `language`, `week` | `python`, `2027-W05` | Trends, without exact times |
+  | `disputed` | `true` / `false` | The learner marked the assessment "I disagree" |
+
+- **Profile built from the results:** a level and a trend per concept, plus learning patterns the data supports ("usually needs 2 hints on edge cases", "understands typed code better than pasted code"). About learning, never personality: no judgements such as "careless" or "anxious".
+  - Ponder computes levels and trends itself; the model may only phrase them as sentences, from those numbers alone.
+  - Every statement shows its evidence ("4 of 9 answers partly right, last 3 weeks"); too few results say "not enough answers yet".
+  - Used to aim questions: weak concepts and level go into `contextBuilder`.
+- Self-declared level: beginner / intermediate / advanced (set on first run), refined by the results.
+- **The learner sees all of it:** their results, their profile, and (in a class) exactly the summary their teacher gets. They can mark an assessment "I disagree".
 - Muted categories.
 - **Session summary** command (`Ponder: Summarize session`): shows what concepts came up, what the user got right, and 2–3 things to review. Exportable as Markdown.
+- `Ponder: Reset profile` deletes results and profile.
 
 ## 9. UI components (VS Code)
 
@@ -242,7 +259,13 @@ Flow: `changeTracker` → `triggerPolicy` (should we even call?) → `contextBui
 ## 14. Later ideas
 
 - **Web version:** browser-based editor (Monaco) with the same engine, for classrooms.
-- **Instructor mode:** teachers define topics/questions to emphasize; aggregate (anonymized) reports of common misconceptions.
+- **Teacher review (instructor mode):** teachers see how their students understand the code they write, from results only (§8).
+  - **Opt-in:** a student joins a class (e.g. with a code from the teacher) and can stop sharing at any time. Outside a class nothing is shared.
+  - **Shared:** result records and a high-level summary of the profile. **Never** answers, code or question text.
+  - **Views:** per student (concepts, levels, trends, how much help it took) and per class (which concepts most students struggle with this week).
+  - **Feedback, not grades:** results are the model's assessment and can be wrong. Shown as indicators with their evidence; disputed results are marked.
+  - **Teachers define topics** to emphasise per assignment.
+  - **Needs:** a server, accounts or class codes, consent and retention rules (FERPA, GDPR and similar), a published list of what is shared, and a legal check: the EU AI Act lists AI that evaluates learning outcomes as high-risk. The educator page's privacy claims ("no server, no accounts") must change when this ships.
 - **Spaced repetition:** re-ask concepts the user got wrong in later sessions.
 - **Run-and-predict:** ask the user to predict output, then actually run the code and compare.
 - JetBrains plugin.
