@@ -34,6 +34,12 @@ describe('statusBarView', () => {
     expect(v.tooltip).toContain('Your code is sent to DeepSeek');
   });
 
+  it('shows Custom when the user set their own timing', () => {
+    const v = statusBarView({ ...base, frequency: 'custom' });
+    expect(v.text).toBe('🦉 Ponder · Custom');
+    expect(v.tooltip).toContain('Custom frequency');
+  });
+
   it("doesn't show another provider's model", () => {
     const v = statusBarView({ ...base, provider: { kind: 'ready', id: 'gemini' }, models: { openai: 'gpt-4.1-mini' } });
     expect(v.tooltip).toContain('default model');

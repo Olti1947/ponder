@@ -53,7 +53,7 @@ Too many questions = annoying. Too few = useless. Implement a **trigger policy**
 - **Debounce:** only consider triggering after `pauseSeconds` (default 8s) with no typing.
 - **Meaningful change threshold:** diff since last analysis must be ≥ `minChangedLines` (default 5) OR a syntactic unit was completed (function/method/class/loop block closed — detect via simple bracket/indentation heuristics or the VS Code document symbol provider).
 - **Cooldown:** at most one question every `cooldownMinutes` (default 3).
-- **Frequency setting:** `low | medium | high` mapping to preset values above.
+- **Frequency setting:** `low | medium | high | custom`. A preset sets pause, minimum change and cooldown (and writes them into those settings, so the Settings UI shows them). Changing one of those three switches the frequency to `custom`, which uses them as set. The most recent change wins.
 - **Don't interrupt when:** a debug session is active, or the user dismissed 3 questions in a row (auto back-off, double the cooldown). A change made during a debug session or a cooldown is checked once it ends.
 - **When unsure, offer instead of guessing:** if the change might be unfinished (unbalanced brackets, an error on the line just typed, or a new Python block at the end of the file), Ponder doesn't call the model. It shows a quiet, non-modal **"Ready for a question?"** (CodeLens + status bar) and analyzes only if the learner accepts. An ignored offer disappears when typing resumes and doesn't start the cooldown; at most one offer per cooldown window. Accepting counts as a question.
 - **Pasted code counts, reloads don't:** pastes and accepted AI completions count toward the threshold like typing, because the learner should understand code they bring in. Reloads from disk (git checkout, revert: the document matches the file afterwards) and formatter, replace-all or rename runs (10+ edits in one event) reset the baseline instead.
@@ -133,10 +133,11 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 
 ```
 ponder.enabled: boolean (default true)
-ponder.frequency: "low" | "medium" | "high" (default "medium")
+ponder.frequency: "low" | "medium" | "high" | "custom" (default "medium")
 ponder.pauseSeconds: number (default 8)
 ponder.minChangedLines: number (default 5)
 ponder.cooldownMinutes: number (default 3)
+// the three timing values: used by "custom"; picking a preset overwrites them, changing one selects "custom"
 ponder.mutedCategories: string[]
 ponder.allowFullSolutions: boolean (default false)
 ponder.excludeGlobs: string[] (default [".env*", "**/secrets/**"])

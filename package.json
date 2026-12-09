@@ -59,36 +59,38 @@
           "enum": [
             "low",
             "medium",
-            "high"
+            "high",
+            "custom"
           ],
           "enumDescriptions": [
             "Rarely. Only after bigger changes.",
             "Roughly 3–8 questions in a 30-minute session.",
-            "More often, after smaller changes."
+            "More often, after smaller changes.",
+            "Use the pause, minimum change and cooldown you set below."
           ],
           "default": "medium",
-          "markdownDescription": "How often Ponder asks questions. Sets the pause, minimum change and cooldown below, unless you set those yourself.\n\n| | Pause | Min. changed lines | Cooldown |\n|---|---|---|---|\n| Low | 12 s | 10 | 6 min |\n| Medium | 8 s | 5 | 3 min |\n| High | 5 s | 3 | 1.5 min |"
+          "markdownDescription": "How often Ponder asks questions. Picking a preset sets the pause, minimum change and cooldown below; changing one of those switches this to `custom`.\n\n| | Pause | Min. changed lines | Cooldown |\n|---|---|---|---|\n| Low | 12 s | 10 | 6 min |\n| Medium | 8 s | 5 | 3 min |\n| High | 5 s | 3 | 1.5 min |"
         },
         "ponder.pauseSeconds": {
           "type": "number",
           "default": 8,
           "minimum": 1,
           "maximum": 120,
-          "markdownDescription": "Seconds without typing before Ponder considers asking. Overrides the `#ponder.frequency#` preset when set."
+          "markdownDescription": "Seconds without typing before Ponder considers asking. Changing it sets `#ponder.frequency#` to `custom`."
         },
         "ponder.minChangedLines": {
           "type": "integer",
           "default": 5,
           "minimum": 1,
           "maximum": 500,
-          "markdownDescription": "Lines you need to change since the last question before Ponder considers asking, unless you finished a function, class or loop. Overrides the `#ponder.frequency#` preset when set."
+          "markdownDescription": "Lines you need to change since the last question before Ponder considers asking, unless you finished a function, class or loop. Changing it sets `#ponder.frequency#` to `custom`."
         },
         "ponder.cooldownMinutes": {
           "type": "number",
           "default": 3,
           "minimum": 0,
           "maximum": 120,
-          "markdownDescription": "Minimum minutes between two questions. Doubles after you dismiss 3 questions in a row. Overrides the `#ponder.frequency#` preset when set."
+          "markdownDescription": "Minimum minutes between two questions. Doubles after you dismiss 3 questions in a row. Changing it sets `#ponder.frequency#` to `custom`."
         },
         "ponder.languages": {
           "type": "array",

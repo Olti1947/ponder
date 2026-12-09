@@ -2,12 +2,14 @@
 
 import { PROVIDER_IDS, ProviderId } from './llm/vendors';
 
-export type Frequency = 'low' | 'medium' | 'high';
+export type Preset = 'low' | 'medium' | 'high';
+/** `custom` uses the timing settings the user set; a preset ignores them. */
+export type Frequency = Preset | 'custom';
 export type ProviderSetting = 'auto' | ProviderId;
 /** Model ID per provider. A missing entry means the provider's default model. */
 export type ModelMap = Partial<Record<ProviderId, string>>;
 
-/** When Ponder may consider asking. Comes from the frequency preset plus explicit overrides. */
+/** When Ponder may consider asking. Comes from the frequency preset, or the timing settings for `custom`. */
 export interface Timing {
   /** No typing for this long counts as a pause. */
   pauseMs: number;
@@ -31,8 +33,8 @@ export interface PonderSettings {
   excludeGlobs: string[];
 }
 
-/** `medium` is SPEC §5. The individual settings override these when the user sets them. */
-export const FREQUENCY_PRESETS: Readonly<Record<Frequency, Timing>> = {
+/** `medium` is SPEC §5 and matches the package.json defaults of the timing settings. */
+export const FREQUENCY_PRESETS: Readonly<Record<Preset, Timing>> = {
   low: { pauseMs: 12_000, minChangedLines: 10, cooldownMs: 6 * 60_000 },
   medium: { pauseMs: 8_000, minChangedLines: 5, cooldownMs: 3 * 60_000 },
   high: { pauseMs: 5_000, minChangedLines: 3, cooldownMs: 90_000 },
@@ -44,7 +46,15 @@ export const FREQUENCY_PRESETS: Readonly<Record<Frequency, Timing>> = {
  */
 export const DEFAULT_EXCLUDE_GLOBS: readonly string[] = ['.env*', '**/secrets/**'];
 
-const FREQUENCIES: readonly Frequency[] = ['low', 'medium', 'high'];
+const PRESETS: readonly Preset[] = ['low', 'medium', 'high'];
+const FREQUENCIES: readonly Frequency[] = [...PRESETS, 'custom'];
+const isPreset = (f: unknown): f is Preset => PRESETS.includes(f as Preset);
+
+/** The three settings `custom` uses. Picking a preset writes its values into them. */
+export const TIMING_KEYS = ['pauseSeconds', 'minChangedLines', 'cooldownMinutes'] as const;
+export type TimingKey = (typeof TIMING_KEYS)[number];
+/** Timing settings as the user set them; `undefined` means unset. */
+export type RawTiming = Partial<Record<TimingKey, unknown>>;
 const PROVIDER_SETTINGS: readonly ProviderSetting[] = ['auto', ...PROVIDER_IDS];
 
 /**
@@ -55,7 +65,7 @@ const PROVIDER_SETTINGS: readonly ProviderSetting[] = ['auto', ...PROVIDER_IDS];
 export function normalizeSettings(raw: {
   enabled?: unknown;
   frequency?: unknown;
-  /** Only values the user set explicitly; `undefined` means "use the preset". */
+  /** Only values the user set explicitly; used when the frequency is `custom`. */
   pauseSeconds?: unknown;
   minChangedLines?: unknown;
   cooldownMinutes?: unknown;
@@ -66,21 +76,68 @@ export function normalizeSettings(raw: {
   excludeGlobs?: unknown;
 }): PonderSettings {
   const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
-  const preset = FREQUENCY_PRESETS[frequency];
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
     frequency,
-    timing: {
-      pauseMs: inRange(raw.pauseSeconds, 1, 120) ? raw.pauseSeconds * 1000 : preset.pauseMs,
-      minChangedLines: inRange(raw.minChangedLines, 1, 500) ? Math.round(raw.minChangedLines) : preset.minChangedLines,
-      cooldownMs: inRange(raw.cooldownMinutes, 0, 120) ? raw.cooldownMinutes * 60_000 : preset.cooldownMs,
-    },
+    // A preset is exact, so stale timing values (say, in a workspace) can't skew it.
+    timing: isPreset(frequency) ? FREQUENCY_PRESETS[frequency] : customTiming(raw, FREQUENCY_PRESETS.medium),
+
     provider: PROVIDER_SETTINGS.includes(raw.provider as ProviderSetting) ? (raw.provider as ProviderSetting) : 'auto',
     models: normalizeModels(raw.models),
     compatibleBaseUrl: normalizeBaseUrl(raw.compatibleBaseUrl),
     languages: stringList(raw.languages) ?? [],
     excludeGlobs: [...new Set([...DEFAULT_EXCLUDE_GLOBS, ...(stringList(raw.excludeGlobs) ?? [])])],
   };
+}
+
+/** The timing settings the user set, with `fallback` for unset or invalid ones. */
+function customTiming(raw: RawTiming, fallback: Timing): Timing {
+  const { pauseSeconds, minChangedLines, cooldownMinutes } = raw;
+  return {
+    pauseMs: inRange(pauseSeconds, 1, 120) ? pauseSeconds * 1000 : fallback.pauseMs,
+    minChangedLines: inRange(minChangedLines, 1, 500) ? Math.round(minChangedLines) : fallback.minChangedLines,
+    cooldownMs: inRange(cooldownMinutes, 0, 120) ? cooldownMinutes * 60_000 : fallback.cooldownMs,
+  };
+}
+
+const sameTiming = (a: Timing, b: Timing) =>
+  a.pauseMs === b.pauseMs && a.minChangedLines === b.minChangedLines && a.cooldownMs === b.cooldownMs;
+
+/** A setting Ponder writes to keep frequency and timing in step; `undefined` removes it. */
+export interface SettingWrite {
+  key: 'frequency' | TimingKey;
+  value: unknown;
+}
+
+/**
+ * Keeps `ponder.frequency` and the timing settings in step, so the most recent change wins:
+ * - Picking a preset writes its values into the timing settings, so the Settings UI shows
+ *   what is in use. Medium's values are the defaults, so those are removed instead.
+ * - Changing a timing setting while a preset is picked switches the frequency to `custom`,
+ *   unless the values still match the preset (as they do after Ponder's own writes).
+ * If both change in one event (one save of settings.json), the picked frequency wins.
+ */
+export function frequencySync(
+  changed: { frequency: boolean; timing: boolean },
+  frequency: unknown,
+  raw: RawTiming,
+): SettingWrite[] {
+  if (!isPreset(frequency)) return [];
+  const preset = FREQUENCY_PRESETS[frequency];
+  if (changed.frequency) {
+    const values: Record<TimingKey, number> = {
+      pauseSeconds: preset.pauseMs / 1000,
+      minChangedLines: preset.minChangedLines,
+      cooldownMinutes: preset.cooldownMs / 60_000,
+    };
+    return TIMING_KEYS.map((key) => ({ key, value: frequency === 'medium' ? undefined : values[key] })).filter(
+      (w) => raw[w.key] !== w.value,
+    );
+  }
+  if (changed.timing && !sameTiming(customTiming(raw, preset), preset)) {
+    return [{ key: 'frequency', value: 'custom' }];
+  }
+  return [];
 }
 
 function inRange(value: unknown, min: number, max: number): value is number {

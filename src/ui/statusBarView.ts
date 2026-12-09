@@ -23,7 +23,7 @@ export interface StatusBarView {
   command: 'ponder.toggle' | 'ponder.switchProvider';
 }
 
-const FREQUENCY_LABEL: Record<Frequency, string> = { low: 'Low', medium: 'Medium', high: 'High' };
+const FREQUENCY_LABEL: Record<Frequency, string> = { low: 'Low', medium: 'Medium', high: 'High', custom: 'Custom' };
 
 /** Escapes Markdown so a setting value can't add links or formatting to the trusted tooltip. */
 export function escapeMarkdown(text: string): string {
