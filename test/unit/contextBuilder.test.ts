@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildContext, ContextInput, MAX_WHOLE_FILE, WINDOW_LINES } from '../../src/context/contextBuilder';
+import { buildContext, ContextInput, MAX_ASKED_FILE, MAX_WHOLE_FILE, WINDOW_LINES } from '../../src/context/contextBuilder';
 
 const numbered = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
 
@@ -98,6 +98,21 @@ describe('buildContext: the prompt', () => {
     expect(c.prompt).toContain('selected lines 700–710');
     expect(c.window.startLine).toBeLessThanOrEqual(700);
     expect(c.window.endLine).toBeGreaterThanOrEqual(710);
+  });
+
+  it(`asked about with nothing selected, a file of up to ${MAX_ASKED_FILE} lines is sent whole`, () => {
+    const text = numbered(800);
+    const c = buildContext(input({ before: text, after: text, addedLines: new Set([10]), focus: 'file' }));
+    expect(c.window).toEqual({ startLine: 1, endLine: 800 });
+    expect(c.prompt).toContain('about this file as a whole');
+  });
+
+  it('a longer file asked about as a whole sends the part around the change, and says so', () => {
+    const text = numbered(MAX_ASKED_FILE + 500);
+    const c = buildContext(input({ before: text, after: text, addedLines: new Set([1_200]), focus: 'file' }));
+    expect(c.window.endLine - c.window.startLine + 1).toBe(WINDOW_LINES);
+    expect(c.window.startLine).toBeLessThanOrEqual(1_201);
+    expect(c.prompt).toContain('too long to send');
   });
 
   it('shortens a very long diff and says so, instead of cutting it silently', () => {

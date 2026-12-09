@@ -5,6 +5,8 @@ import { Category } from '../tutor/categories';
 
 /** A file this long or shorter is sent whole. */
 export const MAX_WHOLE_FILE = 300;
+/** "Ask about this code now" with nothing selected sends a file this long whole: the learner asked for it. */
+export const MAX_ASKED_FILE = 1_000;
 /** In a longer file, about this many lines around the change are sent. */
 export const WINDOW_LINES = 150;
 /** The diff is shortened past this many lines, with a note saying so. */
@@ -26,8 +28,11 @@ export interface ContextInput {
   recentQuestions: readonly string[];
   /** Question categories the learner hasn't turned off, in priority order. */
   categories: readonly Category[];
-  /** 1-based, inclusive: lines the learner selected and asked about. The window centres on them. */
-  focus?: { startLine: number; endLine: number };
+  /**
+   * What the learner asked about with "Ask about this code now": the lines they selected (the
+   * window centres on them), or `'file'` when nothing was selected.
+   */
+  focus?: { startLine: number; endLine: number } | 'file';
 }
 
 export interface AnalysisContext {
@@ -41,8 +46,12 @@ export interface AnalysisContext {
 export function buildContext(input: ContextInput): AnalysisContext {
   const lines = splitLines(input.after);
   const lineCount = lines.length;
-  const focus = input.focus && clampRange(input.focus, lineCount);
-  const window = pickWindow(lineCount, focus ? [focus.startLine, focus.endLine] : changedLines(input));
+  const wholeFile = input.focus === 'file';
+  const focus = input.focus && input.focus !== 'file' ? clampRange(input.focus, lineCount) : undefined;
+  const window =
+    wholeFile && lineCount <= MAX_ASKED_FILE
+      ? { startLine: 1, endLine: lineCount }
+      : pickWindow(lineCount, focus ? [focus.startLine, focus.endLine] : changedLines(input));
 
   const width = String(window.endLine).length;
   const shown = lines
@@ -57,6 +66,15 @@ export function buildContext(input: ContextInput): AnalysisContext {
     `<diff>\n${escapeTags(diffText(input))}\n</diff>`,
   ];
   parts.push(`Allowed categories: ${input.categories.join(', ')}.`);
+  if (wholeFile) {
+    parts.push(
+      window.startLine === 1 && window.endLine === lineCount
+        ? 'The learner asked for a question about this file as a whole (nothing selected). ' +
+            'Ask about whatever part of it is most worth asking about, not only what changed.'
+        : `The learner asked about the whole file, but it is too long to send: you see lines ${window.startLine}–${window.endLine}, ` +
+            'around their latest change. Ask about those lines.',
+    );
+  }
   if (focus) {
     parts.push(
       `The learner selected lines ${focus.startLine}–${focus.endLine} and asked for a question about them. ` +

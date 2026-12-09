@@ -63,6 +63,8 @@ interface FileWatch {
 
 /** After a possible reload matches the disk, wait this long for a save event that would explain the match. */
 const SAVE_SETTLE_MS = 500;
+/** A disk read slower than this (network drive, sleeping remote) leaves the edit counted. */
+const RELOAD_READ_MS = 2_000;
 
 /** What "Ask about this code now" did, so the command can say so. */
 export type AskNowOutcome = AnalyzeOutcome | 'excluded' | 'too-long' | 'git-retry' | 'cannot-check' | 'not-watched';
@@ -223,13 +225,23 @@ export class ChangeTracker implements vscode.Disposable {
    */
   private async checkReload(watch: FileWatch, version: number, editedAt: number): Promise<void> {
     const { doc } = watch;
-    let disk: string;
+    let disk: string | undefined;
+    let timer: NodeJS.Timeout | undefined;
     try {
       // Decoded the way VS Code reads this file, so a non-UTF-8 file can match too.
-      disk = await vscode.workspace.decode(await vscode.workspace.fs.readFile(doc.uri), { encoding: doc.encoding });
+      const read = Promise.resolve(vscode.workspace.fs.readFile(doc.uri)).then((bytes) =>
+        vscode.workspace.decode(bytes, { encoding: doc.encoding }),
+      );
+      const timeout = new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), RELOAD_READ_MS);
+      });
+      disk = await Promise.race([read, timeout]);
     } catch {
       return; // can't read or decode it (deleted, binary): keep the edit
+    } finally {
+      clearTimeout(timer);
     }
+    if (disk === undefined) return; // too slow: keep the edit, and let the pause go ahead
     const stillSame = () => !doc.isClosed && this.files.get(key(doc)) === watch && doc.version === version;
     if (!stillSame() || !sameAsDisk(doc.getText(), disk)) return;
     // A save right after the edit (auto-save, Cmd+S) also makes the disk match. Give its save
@@ -352,7 +364,7 @@ export class ChangeTracker implements vscode.Disposable {
     text: string,
     addedLines: ReadonlySet<number>,
     pastedLines: number,
-    focus?: { startLine: number; endLine: number },
+    focus?: { startLine: number; endLine: number } | 'file',
   ): Promise<AnalyzeOutcome> {
     const outcome = await this.engine.analyze(
       { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus },
@@ -375,8 +387,8 @@ export class ChangeTracker implements vscode.Disposable {
 
   /**
    * "Ponder: Ask about this code now": analyzes without waiting for a pause, a threshold or
-   * the cooldown. With a selection the question is about those lines; otherwise about the
-   * change, or the code around the cursor if nothing changed. Starts the cooldown like any question.
+   * the cooldown. With a selection the question is about those lines; without one, about the
+   * whole file. Starts the cooldown like any question.
    */
   async askNow(editor: vscode.TextEditor): Promise<AskNowOutcome> {
     const doc = editor.document;
@@ -392,8 +404,9 @@ export class ChangeTracker implements vscode.Disposable {
     const sel = editor.selection;
     // A selection ending at the start of a line (whole lines selected) doesn't include that line.
     const lastLine = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line - 1 : sel.end.line;
-    const focus = sel.isEmpty ? undefined : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
-    // Nothing changed: ask about the code around the cursor instead.
+    // Nothing selected means the whole file.
+    const focus = sel.isEmpty ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
+    // A file too long to send whole is cut around the latest change, else around the cursor.
     const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
     return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), focus);
   }

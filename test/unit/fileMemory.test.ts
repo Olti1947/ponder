@@ -13,6 +13,16 @@ describe('pickResume', () => {
     expect(pickResume([closed('file:///a.py', 'x = 1\n', 100)], 'file:///a.py', 'x = 2\n', NOW)).toBeUndefined();
   });
 
+  it('Save As onto a name remembered with other text continues the file that moved there', () => {
+    const r = pickResume(
+      [closed('file:///foo.py', 'old\n', 60_000), closed('untitled:Untitled-1', 'new\n', 200)],
+      'file:///foo.py',
+      'new\n',
+      NOW,
+    );
+    expect(r?.state).toBe('untitled:Untitled-1');
+  });
+
   it('Save As or rename: another file with the same text, moments later, continues', () => {
     const r = pickResume([closed('untitled:Untitled-1', 'def f():\n    pass\n', 200)], 'file:///f.py', 'def f():\n    pass\n', NOW);
     expect(r?.state).toBe('untitled:Untitled-1');

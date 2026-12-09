@@ -31,7 +31,10 @@ export function pickResume<T>(closed: Iterable<Closed<T>>, key: string, text: st
   let moved: Closed<T> | undefined;
   for (const c of closed) {
     if (now - c.closedAt > KEEP_MS) continue;
-    if (c.key === key) return c.text === text ? c : undefined;
+    if (c.key === key) {
+      if (c.text === text) return c;
+      continue; // this path changed while closed; another file may have just moved here (Save As over it)
+    }
     if (text !== '' && c.text === text && now - c.closedAt <= MOVE_MS && (!moved || c.closedAt > moved.closedAt)) moved = c;
   }
   return moved;

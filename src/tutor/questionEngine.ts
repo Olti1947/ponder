@@ -16,8 +16,8 @@ export interface AnalyzeRequest {
   after: string;
   addedLines: ReadonlySet<number>;
   pastedLines: number;
-  /** 1-based lines the learner selected and asked about. */
-  focus?: { startLine: number; endLine: number };
+  /** What the learner asked about: the lines they selected, or the whole file. */
+  focus?: { startLine: number; endLine: number } | 'file';
 }
 
 /** A provider ready to call, or why there is none. */
