@@ -77,3 +77,30 @@ describe('summarizeChange: whitespace-only edits are not worth a question', () =
     expect(summarizeChange(lines('let a = 1;'), lines('leta = 1;')).changedLines).toBe(0);
   });
 });
+
+describe('summarizeChange: moved code is not changed code', () => {
+  const a = ['function a() {', '  return 1;', '}'];
+  const b = ['function b() {', '  return 2;', '}'];
+
+  it('moving a function above another counts nothing', () => {
+    expect(summarizeChange(lines(...a, ...b), lines(...b, ...a))).toEqual({ changedLines: 0, addedLines: new Set() });
+  });
+
+  it('moving a block and editing one of its lines counts only that line, old and new', () => {
+    const edited = ['function b() {', '  return 3;', '}'];
+    expect(summarizeChange(lines(...a, ...b), lines(...edited, ...a))).toEqual({ changedLines: 2, addedLines: new Set([1]) });
+  });
+
+  it('a bracket-only line never counts as moved, so a new block still ends on a new line', () => {
+    // The old block's `}` is deleted; the new block's `}` must still count as added.
+    const r = summarizeChange(
+      lines('one();', 'if (x) {', '  y();', '}', 'two();', 'three();'),
+      lines('one();', 'two();', 'three();', 'while (z) {', '  w();', '}'),
+    );
+    expect(r.addedLines).toEqual(new Set([3, 4, 5]));
+  });
+
+  it('a duplicated line still counts: only a removed line can be moved', () => {
+    expect(summarizeChange(lines(...a), lines(...a, ...a)).changedLines).toBe(3);
+  });
+});

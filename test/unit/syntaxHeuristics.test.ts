@@ -5,6 +5,18 @@ const lines = (...ls: string[]) => ls.join('\n');
 const added = (...ns: number[]) => new Set(ns);
 
 describe('isMidEdit: unbalanced brackets', () => {
+  it('a bracket the scan misreads earlier in the file doesn\'t make every change look unfinished', () => {
+    for (const before of [lines('const re = /\\(/;'), lines('const A = () => <p>Step 1) go</p>;')]) {
+      expect(isMidEdit(before, 'typescriptreact')).toBe(true); // misread on its own
+      expect(isMidEdit(before + lines('function f() {', '  return 1;', '}'), 'typescriptreact', before)).toBe(false);
+      expect(isMidEdit(before + lines('function f() {', '  return g(1;'), 'typescriptreact', before)).toBe(true);
+    }
+  });
+
+  it('a mismatched closer counts as unmatched', () => {
+    expect(isMidEdit('f(a]', 'javascript', 'f(a)')).toBe(true);
+  });
+
   it('balanced code is not mid-edit', () => {
     expect(isMidEdit(lines('function f(a) {', '  return [a, {b: 1}];', '}'), 'javascript')).toBe(false);
   });

@@ -5,6 +5,7 @@ import {
   isExternalEdit,
   linesAfterEdit,
   MANY_EDITS,
+  newPastedLines,
   pastedLines,
 } from '../../src/watcher/editInfo';
 
@@ -47,6 +48,10 @@ describe('isExternalEdit: changes that are not the learner\'s code', () => {
 
   it('a change that leaves the document matching the file on disk is a reload (git checkout, revert)', () => {
     expect(isExternalEdit([edit(0, 40, 'new\ncontent\n')], false)).toBe(true);
+  });
+
+  it('undo or redo back to the saved text is the learner\'s own editing, not a reload', () => {
+    expect(isExternalEdit([edit(3, 3, '')], false, true)).toBe(false);
   });
 
   it(`${MANY_EDITS} or more edits in one event are a formatter, replace-all or rename`, () => {
@@ -94,5 +99,23 @@ describe('countPasted: changed lines that still read as pasted', () => {
 
   it('nothing pasted, nothing counted', () => {
     expect(countPasted(text, new Set([1, 2, 3]), new Set())).toBe(0);
+  });
+});
+
+describe('newPastedLines: only code new to the file is marked as pasted', () => {
+  const paste = [edit(5, 5, 'for x in xs:\n    total += x\n')];
+
+  it('code pasted from elsewhere is marked', () => {
+    expect(newPastedLines(paste, 'total = 0\nfor x in xs:\n    total += x\n')).toEqual(['for x in xs:', 'total += x']);
+  });
+
+  it('the learner\'s own code copied within the file is not', () => {
+    const text = 'for x in xs:\n    total += x\n\nfor x in xs:\n    total += x\n';
+    expect(newPastedLines(paste, text)).toEqual([]);
+  });
+
+  it('a line repeated inside the paste itself is still new', () => {
+    const repeated = [edit(0, 0, 'print(1)\nprint(1)\n')];
+    expect(newPastedLines(repeated, 'print(1)\nprint(1)\n')).toEqual(['print(1)', 'print(1)']);
   });
 });

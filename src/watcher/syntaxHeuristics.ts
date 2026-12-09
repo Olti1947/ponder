@@ -137,16 +137,27 @@ function scan(text: string, languageId: string): Scan {
   return { brackets, lastCode };
 }
 
-/** Unbalanced or mismatched brackets: the learner is most likely still typing. */
-export function isMidEdit(text: string, languageId: string): boolean {
+/**
+ * More unmatched brackets than at the last analysis: the learner is most likely still typing.
+ * Comparing with `before` matters: a bracket the scan misreads (a regex like `/\(/`, JSX text
+ * like `Step 1)`) is there in both, so it can't make every later change look unfinished.
+ */
+export function isMidEdit(text: string, languageId: string, before = ''): boolean {
   if (NO_BRACKET_CHECK.has(languageId)) return false;
+  return unmatchedBrackets(text, languageId) > unmatchedBrackets(before, languageId);
+}
+
+/** Openers never closed plus closers with no matching opener. */
+function unmatchedBrackets(text: string, languageId: string): number {
   const stack: string[] = [];
+  let unmatched = 0;
   for (const { ch } of scan(text, languageId).brackets) {
     const opener = OPENERS[ch];
     if (opener === undefined) stack.push(ch);
-    else if (stack.pop() !== opener) return true;
+    else if (stack[stack.length - 1] === opener) stack.pop();
+    else unmatched++;
   }
-  return stack.length > 0;
+  return unmatched + stack.length;
 }
 
 export interface BlockInput {

@@ -60,7 +60,9 @@ export async function toggleEnabled(): Promise<boolean> {
  */
 let syncing = false;
 export async function syncFrequency(changed: { frequency: boolean; timing: boolean }): Promise<void> {
-  if (syncing) return;
+  // User settings are shared by every open window. Only the one the learner is using syncs,
+  // or another window could see the preset half-written and switch it to `custom`.
+  if (syncing || !vscode.window.state.focused) return;
   const cfg = vscode.workspace.getConfiguration(SECTION);
   const raw: RawTiming = {};
   for (const key of TIMING_KEYS) raw[key] = explicitValue(cfg, key);

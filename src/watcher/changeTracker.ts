@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
-import { countPasted, EditRange, isExternalEdit, linesAfterEdit, pastedLines } from './editInfo';
+import { countPasted, EditRange, isExternalEdit, linesAfterEdit, newPastedLines } from './editInfo';
 import { summarizeChange } from './lineDiff';
 import { blockOpenAtEnd, completedBlock, indentMatters, isMidEdit, LineRange } from './syntaxHeuristics';
 import {
@@ -100,7 +100,8 @@ export class ChangeTracker implements vscode.Disposable {
       endLine: c.range.end.line,
       text: c.text,
     }));
-    if (isExternalEdit(edits, e.document.isDirty)) {
+    const undoOrRedo = e.reason === vscode.TextDocumentChangeReason.Undo || e.reason === vscode.TextDocumentChangeReason.Redo;
+    if (isExternalEdit(edits, e.document.isDirty, undoOrRedo)) {
       // A reload or formatter isn't the learner's code: restart from here, so it never counts
       // as their change. Edits before it are folded in too.
       watch.baseline = e.document.getText();
@@ -111,7 +112,8 @@ export class ChangeTracker implements vscode.Disposable {
       return;
     }
     // Pastes and completions count: the learner should understand code they bring in.
-    for (const line of pastedLines(edits)) watch.pasted.add(line);
+    // Their own code copied or moved within the file isn't marked as pasted.
+    for (const line of newPastedLines(edits, e.document.getText())) watch.pasted.add(line);
 
     watch.lastEditAt = Date.now();
     watch.lastEditLines = linesAfterEdit(edits);
@@ -173,7 +175,7 @@ export class ChangeTracker implements vscode.Disposable {
     const version = doc.version;
     const text = doc.getText();
     const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
-    const midEdit = isMidEdit(text, doc.languageId) || hasErrorOnLines(doc.uri, watch.lastEditLines);
+    const midEdit = isMidEdit(text, doc.languageId, watch.baseline) || hasErrorOnLines(doc.uri, watch.lastEditLines);
 
     // Symbols cost a language-server round trip: only ask when they could change the answer.
     const block = { text, languageId: doc.languageId, addedLines: change.addedLines };

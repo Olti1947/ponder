@@ -39,8 +39,9 @@ export function linesAfterEdit(edits: readonly EditRange[]): number[] {
  * change. Pastes and completions are not external: the learner put that code there on purpose.
  * A reload is the only change that leaves the document matching the file on disk.
  */
-export function isExternalEdit(edits: readonly EditRange[], dirtyAfter: boolean): boolean {
-  return !dirtyAfter || edits.length >= MANY_EDITS;
+export function isExternalEdit(edits: readonly EditRange[], dirtyAfter: boolean, undoOrRedo = false): boolean {
+  // Undo back to the saved text also leaves it clean, but that's the learner's own editing.
+  return (!dirtyAfter && !undoOrRedo) || edits.length >= MANY_EDITS;
 }
 
 const nonBlankLines = (s: string) =>
@@ -58,6 +59,24 @@ export function pastedLines(edits: readonly EditRange[]): string[] {
     const lines = nonBlankLines(e.text);
     return lines.length >= PASTE_LINES ? lines : [];
   });
+}
+
+/**
+ * The pasted lines that are new to the file. A line that also appears elsewhere in it (more
+ * times than the paste added) was copied or moved from the learner's own code.
+ */
+export function newPastedLines(edits: readonly EditRange[], textAfter: string): string[] {
+  const pasted = pastedLines(edits);
+  if (pasted.length === 0) return [];
+  const inPaste = countLines(pasted);
+  const inFile = countLines(nonBlankLines(textAfter).filter((l) => inPaste.has(l)));
+  return pasted.filter((l) => (inFile.get(l) ?? 0) <= (inPaste.get(l) ?? 0));
+}
+
+function countLines(lines: readonly string[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const l of lines) counts.set(l, (counts.get(l) ?? 0) + 1);
+  return counts;
 }
 
 /**

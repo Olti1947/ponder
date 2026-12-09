@@ -50,22 +50,61 @@ export function summarizeChange(before: string, after: string, indentMatters = f
   });
   if (!parts) return { changedLines: MAX_EDIT_LENGTH, addedLines: new Set() };
 
+  const moved = movedLines(parts);
   let changedLines = 0;
   const addedLines = new Set<number>();
   let removedRun = 0; // removed lines just before this part, still to pair with added ones
 
   for (const part of parts) {
+    const kept = part.value.filter((l) => !moved.has(l));
     if (part.removed) {
-      removedRun += part.value.length;
+      removedRun += kept.length;
       continue;
     }
     if (part.added) {
-      for (const l of part.value) addedLines.add(l.line);
-      changedLines += Math.max(part.value.length, removedRun);
+      for (const l of kept) addedLines.add(l.line);
+      changedLines += Math.max(kept.length, removedRun);
     } else {
       changedLines += removedRun;
     }
     removedRun = 0;
   }
   return { changedLines: changedLines + removedRun, addedLines };
+}
+
+type Part = { added?: boolean; removed?: boolean; value: CodeLine[] };
+
+const hasWord = (l: CodeLine) => /[\p{L}\p{N}]/u.test(l.key);
+
+/**
+ * Lines removed in one place and added unchanged in another: code the learner moved (cut and
+ * paste, drag), not code they changed. A line without a letter or digit (`}`) counts as moved
+ * only in a removed or added run that has moved code in it, so a `}` deleted in one place can't
+ * hide the `}` of a new block. An edited line inside a moved block counts its old and new text.
+ */
+function movedLines(parts: readonly Part[]): Set<CodeLine> {
+  const moved = new Set<CodeLine>();
+  pair(parts, moved, hasWord);
+  pair(parts, moved, (l, lines) => !hasWord(l) && lines.some((other) => moved.has(other)));
+  return moved;
+}
+
+/** Marks removed and added lines with equal text, both passing `eligible`, as moved. */
+function pair(parts: readonly Part[], moved: Set<CodeLine>, eligible: (l: CodeLine, run: CodeLine[]) => boolean) {
+  const removed = new Map<string, CodeLine[]>();
+  for (const part of parts.filter((p) => p.removed)) {
+    part.value.forEach((l) => {
+      if (!moved.has(l) && eligible(l, part.value)) removed.set(l.key, [...(removed.get(l.key) ?? []), l]);
+    });
+  }
+  const matches: CodeLine[] = [];
+  for (const part of parts.filter((p) => p.added)) {
+    part.value.forEach((l) => {
+      if (moved.has(l) || !eligible(l, part.value)) return;
+      const match = removed.get(l.key)?.shift();
+      if (match) matches.push(match, l);
+    });
+  }
+  // Added together, so a pairing in this pass doesn't make a neighbour eligible mid-pass.
+  for (const l of matches) moved.add(l);
 }
