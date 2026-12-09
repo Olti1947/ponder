@@ -1,0 +1,49 @@
+import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
+import { httpFailure, JsonMode, openaiRequest, openaiText } from './requests';
+import { KeyVendor, PROVIDERS } from './vendors';
+
+/** OpenAI, Gemini, DeepSeek and custom endpoints, over plain `fetch` (SPEC §7). */
+export class OpenAICompatibleProvider implements LLMProvider {
+  constructor(
+    readonly id: Exclude<KeyVendor, 'anthropic'>,
+    private readonly baseUrl: string,
+    readonly model: string,
+    private readonly mode: JsonMode,
+    /** Optional for custom endpoints: local servers like Ollama need none. */
+    private readonly apiKey?: string,
+  ) {}
+
+  async analyze(prompt: string, signal: AbortSignal): Promise<string> {
+    const { url, body } = openaiRequest(this.baseUrl, this.model, prompt, this.mode);
+    const label = PROVIDERS[this.id].label;
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}) },
+        body: JSON.stringify(body),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]),
+      });
+    } catch (err) {
+      if (err instanceof DOMException && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+        throw new ProviderFailure('timeout', `${label} took too long to answer`);
+      }
+      throw new ProviderFailure('network', `could not reach ${label} (${String(err)})`);
+    }
+
+    const text = await res.text();
+    if (!res.ok) {
+      const kind = httpFailure(res.status, text);
+      throw new ProviderFailure(kind, `${label} returned ${res.status}${kind === 'model' ? ` for model "${this.model}"` : ''}`);
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      throw new ProviderFailure('other', `${label} sent a reply that isn't JSON`);
+    }
+    const reply = openaiText(json);
+    if ('error' in reply) throw new ProviderFailure('other', reply.error);
+    return reply.text;
+  }
+}

@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { ANALYSIS_SCHEMA, SYSTEM_PROMPT } from '../../src/llm/prompts';
+import {
+  anthropicRequest,
+  anthropicText,
+  httpFailure,
+  jsonModeOf,
+  openaiRequest,
+  openaiText,
+} from '../../src/llm/requests';
+
+describe('anthropicRequest', () => {
+  it('sends the system prompt, the context and the schema as structured output', () => {
+    const r = anthropicRequest('claude-haiku-5-5', 'the context');
+    expect(r).toMatchObject({
+      model: 'claude-haiku-5-5',
+      system: SYSTEM_PROMPT,
+      messages: [{ role: 'user', content: 'the context' }],
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: ANALYSIS_SCHEMA } },
+    });
+    expect(r).not.toHaveProperty('tool_choice');
+  });
+});
+
+describe('anthropicText', () => {
+  const message = (patch: object) =>
+    ({ content: [{ type: 'text', text: '{"ask":false}' }], stop_reason: 'end_turn', ...patch }) as never;
+
+  it('returns the text blocks, skipping thinking', () => {
+    expect(anthropicText(message({ content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '{}' }] }))).toEqual({ text: '{}' });
+  });
+
+  it('reports a refusal or a cut-off reply instead of parsing it', () => {
+    expect(anthropicText(message({ stop_reason: 'refusal' }))).toEqual({ error: 'the model declined to answer' });
+    expect(anthropicText(message({ stop_reason: 'max_tokens' }))).toMatchObject({ error: expect.stringContaining('cut off') });
+  });
+});
+
+describe('openaiRequest', () => {
+  it('OpenAI gets a strict JSON schema', () => {
+    const { url, body } = openaiRequest('https://api.openai.com/v1/', 'gpt-5-nano', 'ctx', jsonModeOf('openai'));
+    expect(url).toBe('https://api.openai.com/v1/chat/completions');
+    expect(body.response_format).toMatchObject({ type: 'json_schema', json_schema: { strict: true, schema: ANALYSIS_SCHEMA } });
+  });
+
+  it('Gemini and DeepSeek get JSON mode plus the shape in the prompt', () => {
+    for (const vendor of ['gemini', 'deepseek'] as const) {
+      const { body } = openaiRequest('https://x', 'm', 'ctx', jsonModeOf(vendor));
+      expect(body.response_format).toEqual({ type: 'json_object' });
+      expect(JSON.stringify(body.messages)).toContain('Reply with one JSON object');
+    }
+  });
+
+  it('custom endpoints get no response_format, only the prompt', () => {
+    const { body } = openaiRequest('http://localhost:11434/v1', 'llama3', 'ctx', jsonModeOf('openaiCompatible'));
+    expect(body).not.toHaveProperty('response_format');
+    expect(JSON.stringify(body.messages)).toContain('Reply with one JSON object');
+  });
+});
+
+describe('openaiText', () => {
+  it('returns the message content', () => {
+    expect(openaiText({ choices: [{ message: { content: '{"ask":false}' } }] })).toEqual({ text: '{"ask":false}' });
+  });
+
+  it('reports a missing, refused or cut-off reply', () => {
+    expect(openaiText({})).toMatchObject({ error: expect.any(String) });
+    expect(openaiText({ choices: [{ message: { content: null, refusal: 'no' } }] })).toEqual({ error: 'the model declined to answer' });
+    expect(openaiText({ choices: [{ message: { content: '{' }, finish_reason: 'length' }] })).toMatchObject({ error: expect.stringContaining('cut off') });
+  });
+});
+
+describe('httpFailure', () => {
+  it('tells a bad key, an empty balance, a rate limit and a wrong model apart', () => {
+    expect(httpFailure(401, '')).toBe('auth');
+    expect(httpFailure(403, '')).toBe('auth');
+    expect(httpFailure(429, '{"error":{"code":"insufficient_quota"}}')).toBe('quota');
+    expect(httpFailure(402, 'Insufficient Balance')).toBe('quota');
+    expect(httpFailure(429, 'slow down')).toBe('rate');
+    expect(httpFailure(404, '')).toBe('model');
+    expect(httpFailure(400, 'The model `x` does not exist')).toBe('model');
+    expect(httpFailure(500, '')).toBe('other');
+  });
+});
