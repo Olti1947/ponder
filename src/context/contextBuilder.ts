@@ -1,6 +1,7 @@
 // Builds the text Ponder sends to the model for one analysis (SPEC §6). Pure: no `vscode` import.
 
 import { structuredPatch } from 'diff';
+import { Category } from '../tutor/categories';
 
 /** A file this long or shorter is sent whole. */
 export const MAX_WHOLE_FILE = 300;
@@ -23,6 +24,8 @@ export interface ContextInput {
   pastedLines: number;
   /** Questions asked earlier this session, most recent last. */
   recentQuestions: readonly string[];
+  /** Question categories the learner hasn't turned off, in priority order. */
+  categories: readonly Category[];
   /** 1-based, inclusive: lines the learner selected and asked about. The window centres on them. */
   focus?: { startLine: number; endLine: number };
 }
@@ -53,6 +56,7 @@ export function buildContext(input: ContextInput): AnalysisContext {
     `What changed since the last question (unified diff):`,
     `<diff>\n${escapeTags(diffText(input))}\n</diff>`,
   ];
+  parts.push(`Allowed categories: ${input.categories.join(', ')}.`);
   if (focus) {
     parts.push(
       `The learner selected lines ${focus.startLine}–${focus.endLine} and asked for a question about them. ` +

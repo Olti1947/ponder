@@ -31,7 +31,7 @@ describe('parseAnalysis', () => {
     const cases: [unknown, string][] = [
       ['not json', 'not a JSON object'],
       [{ question: 'x' }, '"ask" is missing'],
-      [{ ...good, category: 'style' }, 'unknown category'],
+      [{ ...good, category: 'readability' }, 'unknown category'],
       [{ ...good, question: '  ' }, 'empty question'],
       [{ ...good, question: 'x'.repeat(MAX_QUESTION_CHARS + 1) }, 'too long'],
       [{ ...good, question: 'Is this right?\n```js\nfix()\n```' }, 'code block'],
@@ -44,6 +44,12 @@ describe('parseAnalysis', () => {
       expect(r.ask).toBe(false);
       expect(r.ask === false && r.reason).toContain(reason);
     }
+  });
+
+  it('rejects a category the learner turned off', () => {
+    const r = parseAnalysis({ ...good, category: 'style' }, window, ['bug', 'edge_case']);
+    expect(r.ask === false && r.reason).toContain('turned off');
+    expect(parseAnalysis(good, window, ['bug', 'edge_case']).ask).toBe(true);
   });
 
   it('only allows anchors inside the window the model saw', () => {

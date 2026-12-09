@@ -36,6 +36,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Finishing a block counts | Closing a function, class or loop can trigger a question even below the line threshold. | ✅ | ☐ |
 | Debugging pauses Ponder | No questions during a debug session; changes made meanwhile are checked when it ends. | ✅ | ☐ |
 | Back-off | Dismiss 3 questions in a row and the cooldown doubles. | 🕒 step 5 | ☐ |
+| Question types | 12 categories in 6 groups (Depth, Bugs, Advice, Performance, Testing, Style). Performance, Testing and Style are off until turned on. | 🔄 #23 (setting 🕒 step 6) | ☐ |
 
 ## What counts as "your change"
 
@@ -79,4 +80,5 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Feature | How to use it | Status | Video |
 |---|---|---|---|
 | "Why didn't Ponder ask?" | **Ponder: Show log**. Each pause shows the decision and its reason. | ✅ | ☐ |
+| Ponder keeps failing | After 3 failed calls in a row the status bar turns orange; **Show log** in the warning says why. | 🔄 #23 | ☐ |
 | More detail | In the Output panel, gear icon → Debug (or **Developer: Set Log Level** → Ponder) to see routine skips and what was sent (sizes, never your code). | ✅ | ☐ |

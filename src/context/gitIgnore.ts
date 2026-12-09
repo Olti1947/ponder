@@ -8,11 +8,12 @@ interface GitApi {
 const TIMEOUT_MS = 1_500;
 
 /**
- * True if git ignores the file (SPEC §6: never send gitignored files). Uses VS Code's built-in
- * git extension. Without git, a repository or an answer in time, Ponder relies on
- * `ponder.excludeGlobs` and its built-in exclusions.
+ * Whether git ignores the file (SPEC §6: never send gitignored files), using VS Code's
+ * built-in git extension. `false` without git or outside a repository: then Ponder relies on
+ * `ponder.excludeGlobs` and its built-in exclusions. `undefined` if git didn't answer in time,
+ * so the caller can skip this time rather than risk sending an ignored file.
  */
-export async function isGitIgnored(uri: vscode.Uri): Promise<boolean> {
+export async function isGitIgnored(uri: vscode.Uri): Promise<boolean | undefined> {
   if (uri.scheme !== 'file') return false;
   try {
     const ext = vscode.extensions.getExtension<{ getAPI(version: 1): GitApi }>('vscode.git');
@@ -21,11 +22,13 @@ export async function isGitIgnored(uri: vscode.Uri): Promise<boolean> {
     const repo = api.getRepository(uri);
     if (!repo) return false;
     let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<Set<string>>((resolve) => {
-      timer = setTimeout(() => resolve(new Set()), TIMEOUT_MS);
+    const timeout = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), TIMEOUT_MS);
     });
     const ignored = await Promise.race([repo.checkIgnore([uri.fsPath]), timeout]).finally(() => clearTimeout(timer));
-    return ignored.has(uri.fsPath);
+    // One path was asked about, so any answer is that file. Comparing paths would miss it when
+    // git spells it differently (drive-letter case on Windows).
+    return ignored === undefined ? undefined : ignored.size > 0;
   } catch {
     return false;
   }

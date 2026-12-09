@@ -19,8 +19,23 @@ export function anthropicRequest(model: string, prompt: string): Anthropic.Messa
     messages: [{ role: 'user', content: prompt }],
     // Structured outputs: the reply is guaranteed to match the schema. Low effort: deciding
     // on one short question doesn't need deep reasoning, and it keeps cost and latency down.
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: ANALYSIS_SCHEMA } },
+    output_config: {
+      ...(supportsEffort(model) ? { effort: 'low' as const } : {}),
+      format: { type: 'json_schema', schema: ANALYSIS_SCHEMA },
+    },
   };
+}
+
+/**
+ * Claude models that accept `effort`: 4.6 and later, and Opus 4.5. Older ones (Haiku 4.5,
+ * Sonnet 4.5…) reject the request, so a learner who picks one still gets questions. Unknown
+ * IDs get no `effort` either: the model's default is always accepted.
+ */
+export function supportsEffort(model: string): boolean {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d))?(?:$|-)/.exec(model);
+  if (!m) return false;
+  const version = Number(m[2]) + Number(m[3] ?? 0) / 10;
+  return version >= 4.6 || (m[1] === 'opus' && version === 4.5);
 }
 
 /** The reply text of an Anthropic response, or an error message for a reply with none. */

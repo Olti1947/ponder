@@ -3,6 +3,7 @@ import { ANALYSIS_SCHEMA, SYSTEM_PROMPT } from '../../src/llm/prompts';
 import {
   anthropicRequest,
   anthropicText,
+  supportsEffort,
   httpFailure,
   jsonModeOf,
   openaiRequest,
@@ -19,6 +20,22 @@ describe('anthropicRequest', () => {
       output_config: { effort: 'low', format: { type: 'json_schema', schema: ANALYSIS_SCHEMA } },
     });
     expect(r).not.toHaveProperty('tool_choice');
+  });
+});
+
+describe('supportsEffort', () => {
+  it('sends effort only to Claude models that accept it', () => {
+    for (const m of ['claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5', 'claude-fable-5-2', 'claude-sonnet-4-6', 'claude-opus-4-5']) {
+      expect(supportsEffort(m), m).toBe(true);
+    }
+    for (const m of ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-1', 'claude-3-5-haiku-latest', 'my-proxy-model']) {
+      expect(supportsEffort(m), m).toBe(false);
+    }
+    expect(supportsEffort('claude-sonnet-4-5-20250929')).toBe(false);
+  });
+
+  it('leaves effort out of the request for an older model', () => {
+    expect(anthropicRequest('claude-haiku-4-5', 'x').output_config).not.toHaveProperty('effort');
   });
 });
 

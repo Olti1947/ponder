@@ -11,6 +11,7 @@ const input = (patch: Partial<ContextInput> = {}): ContextInput => ({
   addedLines: new Set([1, 2, 3]),
   pastedLines: 0,
   recentQuestions: [],
+  categories: ['bug', 'edge_case'],
   ...patch,
 });
 
@@ -80,6 +81,10 @@ describe('buildContext: the prompt', () => {
     const { prompt } = buildContext(input({ recentQuestions: ['What does `sum([])` return?'] }));
     expect(prompt).toContain('What does `sum([])` return?');
     expect(buildContext(input()).prompt).not.toContain('already asked');
+  });
+
+  it('lists the categories the model may use', () => {
+    expect(buildContext(input()).prompt).toContain('Allowed categories: bug, edge_case.');
   });
 
   it('says when nothing changed (asked on demand), so the model looks at the focused lines', () => {

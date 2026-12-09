@@ -1,17 +1,10 @@
 // System prompt, response schema and response validation for analysis calls (SPEC §4, §7).
 // Pure: no `vscode` import. Every provider's reply goes through `parseAnalysis`.
 
-export const CATEGORIES = [
-  'bug',
-  'edge_case',
-  'concept',
-  'prediction',
-  'complexity',
-  'design',
-  'idiom',
-  'security',
-] as const;
-export type Category = (typeof CATEGORIES)[number];
+import { CATEGORIES, Category } from '../tutor/categories';
+
+export { CATEGORIES };
+export type { Category };
 
 export interface Question {
   category: Category;
@@ -41,7 +34,7 @@ Decide whether a question is worth interrupting them for. Most of the time it is
 If you ask:
 - One question, at most 2 sentences, about the changed code. Refer to names and line numbers from the file.
 - A question, never an answer: don't say what the bug is, don't show corrected code, no code blocks.
-- Pick the category in this order of priority: bug (a likely bug, phrased as a question) > edge_case > concept > prediction > complexity > design > idiom; security when untrusted input reaches something dangerous.
+- category: only one of the allowed categories listed with the code. When several fit, take the first in this order: bug (a likely bug, phrased as a question) > security (untrusted input reaching something dangerous) > edge_case > concept > prediction > complexity > performance > testing > design > naming > idiom > style.
 - severity is "warning" for a likely bug or security problem, otherwise "info".
 - anchor is the line range the question is about, within the lines you were shown.
 - hints: 3 hints that get more specific: a nudge, then the concept to look up, then the exact spot. None of them gives the fix.
@@ -92,7 +85,11 @@ const no = (reason: string): Analysis => ({ ask: false, reason });
  * Validates a model reply. Anything that isn't a well-formed question about the lines the
  * model was shown becomes `{ask: false}` with the reason, so a bad reply never reaches the learner.
  */
-export function parseAnalysis(raw: unknown, window: { startLine: number; endLine: number }): Analysis {
+export function parseAnalysis(
+  raw: unknown,
+  window: { startLine: number; endLine: number },
+  allowed: readonly Category[] = CATEGORIES,
+): Analysis {
   const value = typeof raw === 'string' ? parseJson(raw) : raw;
   if (typeof value !== 'object' || value === null) return no('reply is not a JSON object');
   const r = value as Record<string, unknown>;
@@ -100,6 +97,7 @@ export function parseAnalysis(raw: unknown, window: { startLine: number; endLine
   if (r.ask !== true) return no('"ask" is missing');
 
   if (!CATEGORIES.includes(r.category as Category)) return no(`unknown category ${JSON.stringify(r.category)}`);
+  if (!allowed.includes(r.category as Category)) return no(`category ${r.category} is turned off`);
   const question = typeof r.question === 'string' ? r.question.trim() : '';
   if (question === '') return no('empty question');
   if (question.length > MAX_QUESTION_CHARS) return no('question too long');

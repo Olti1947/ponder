@@ -4,6 +4,7 @@ import { Analysis, parseAnalysis, Question } from '../llm/prompts';
 import { LLMProvider, ProviderFailure } from '../llm/provider';
 import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
+import { allowedCategories } from './categories';
 
 /** How an analysis ended. `asked` and `declined` both start the cooldown and move the baseline. */
 export type AnalyzeOutcome = 'asked' | 'declined' | 'stale' | 'failed' | 'busy';
@@ -27,6 +28,8 @@ export type Problem = { provider: ProviderId; kind: FailureKind; message: string
 
 /** Questions remembered so the model doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
+/** Failures in a row, of any kind, before the status bar shows a problem: Ponder isn't working. */
+const FAILURES_BEFORE_PROBLEM = 3;
 
 /**
  * decide → ask → store (SPEC §11). Builds the context, calls the provider, validates the reply
@@ -35,6 +38,7 @@ const RECENT_QUESTIONS = 5;
 export class QuestionEngine {
   private readonly recent: string[] = [];
   private busy = false;
+  private failures = 0;
   private current?: { question: Question; uri: vscode.Uri };
 
   constructor(
@@ -68,6 +72,8 @@ export class QuestionEngine {
     }
     const { provider } = lookup;
 
+    // Step 6 reads these from `ponder.mutedCategories`; until then, the default muted set.
+    const categories = allowedCategories();
     const context = buildContext({
       path: name,
       languageId: req.doc.languageId,
@@ -76,6 +82,7 @@ export class QuestionEngine {
       addedLines: req.addedLines,
       pastedLines: req.pastedLines,
       recentQuestions: this.recent,
+      categories,
       focus: req.focus,
     });
     // Sizes and ranges only: the code itself never goes to the log.
@@ -86,15 +93,21 @@ export class QuestionEngine {
     let analysis: Analysis;
     const started = Date.now();
     try {
-      analysis = parseAnalysis(await provider.analyze(context.prompt, signal), context.window);
+      analysis = parseAnalysis(await provider.analyze(context.prompt, signal), context.window, categories);
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
+      this.failures++;
       this.log.warn(`${provider.id} call failed (${f.kind}): ${f.message}`);
       if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model') {
         this.onProblem({ provider: provider.id, kind: f.kind, message: f.message });
+      } else if (this.failures >= FAILURES_BEFORE_PROBLEM) {
+        // Any failure that keeps happening (a rejected request, an unreachable server) means
+        // no questions at all; the learner should see that, not just the log.
+        this.onProblem({ provider: provider.id, kind: 'other', message: `${this.failures} calls in a row failed. Last: ${f.message}` });
       }
       return 'failed';
     }
+    this.failures = 0;
     this.onProblem(undefined);
     const took = `${((Date.now() - started) / 1000).toFixed(1)} s`;
 

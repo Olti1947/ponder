@@ -285,7 +285,15 @@ export class ChangeTracker implements vscode.Disposable {
 
   /** Checks once per file whether git ignores it; such a file is then always skipped as excluded. */
   private async ignoredByGit(watch: FileWatch): Promise<boolean> {
-    watch.gitIgnored ??= await isGitIgnored(watch.doc.uri);
+    if (watch.gitIgnored === undefined) {
+      const ignored = await isGitIgnored(watch.doc.uri);
+      if (ignored === undefined) {
+        // No answer in time: don't send this time, and ask git again next time.
+        this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: "git didn't say in time whether it ignores this file" });
+        return true;
+      }
+      watch.gitIgnored = ignored;
+    }
     if (watch.gitIgnored) {
       this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: 'git ignores this file' });
     }

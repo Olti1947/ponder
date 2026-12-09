@@ -56,14 +56,15 @@
         "command": "ponder.askNow",
         "key": "ctrl+alt+p",
         "mac": "cmd+alt+p",
-        "when": "editorTextFocus"
+        "when": "editorTextFocus && (resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote)"
       }
     ],
     "menus": {
       "editor/context": [
         {
           "command": "ponder.askNow",
-          "group": "ponder@1"
+          "group": "ponder@1",
+          "when": "resourceScheme == file || resourceScheme == untitled || resourceScheme == vscode-remote"
         }
       ],
       "commandPalette": [

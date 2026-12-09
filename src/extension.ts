@@ -125,11 +125,18 @@ export function activate(context: vscode.ExtensionContext): void {
     if (id === notified) return;
     notified = id;
     const fix =
-      p.kind === 'auth' && p.provider !== 'copilot' ? 'Set API key' : p.kind === 'model' ? 'Open Settings' : 'Switch provider';
+      p.kind === 'auth' && p.provider !== 'copilot'
+        ? 'Set API key'
+        : p.kind === 'model'
+          ? 'Open Settings'
+          : p.kind === 'other'
+            ? 'Show log'
+            : 'Switch provider';
     void vscode.window.showWarningMessage(`Ponder: ${p.message}.`, fix).then((choice) => {
       if (choice === 'Set API key') void vscode.commands.executeCommand('ponder.setApiKey');
       else if (choice === 'Open Settings') void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.models');
       else if (choice === 'Switch provider') void vscode.commands.executeCommand('ponder.switchProvider');
+      else if (choice === 'Show log') log.show(true);
     });
   };
 
@@ -222,6 +229,7 @@ export function activate(context: vscode.ExtensionContext): void {
       // A different provider or model may fix the problem: the next call will tell.
       if (['provider', 'models', 'openaiCompatible.baseUrl'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) {
         problem = undefined;
+        notified = '';
       }
       const changed = {
         frequency: e.affectsConfiguration(`${SECTION}.frequency`),
@@ -233,7 +241,9 @@ export function activate(context: vscode.ExtensionContext): void {
       void refresh();
     }),
     apiKeys.onDidChange(() => {
+      // A new key may be wrong too: warn again if it is.
       problem = undefined;
+      notified = '';
       void refresh();
     }),
     vscode.lm.onDidChangeChatModels(() => void refresh()),

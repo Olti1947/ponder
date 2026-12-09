@@ -31,20 +31,26 @@ Existing tools (Copilot, Cursor, Claude Code) either generate code or answer onl
 
 ## 4. Question types (the "question engine")
 
-Each question is tagged with a category so users can tune them:
+Each question is tagged with a category so users can tune them. The ID is what the model returns; the group is how the settings page (§10b) shows it.
 
-| Category | Example |
-|---|---|
-| **Prediction** | "What will this print if `n = 0`?" |
-| **Edge cases** | "What if the input list has one element?" |
-| **Bug spotting** | "Look at the loop bound on line 22 — is it off by one?" (as a question, not a fix) |
-| **Concept check** | "Why did you choose a `HashMap` here instead of a `List`?" |
-| **Complexity** | "What's the time complexity of this nested loop?" |
-| **Design / readability** | "Is this variable name clear to someone else?" |
-| **Language idioms** | "Is there a more idiomatic way to do this in Python?" |
-| **Security** | "Where does this SQL string's input come from?" |
+| Category | ID | Group | Example |
+|---|---|---|---|
+| **Bug spotting** | `bug` | Bugs | "Look at the loop bound on line 22 — is it off by one?" (as a question, not a fix) |
+| **Security** | `security` | Bugs | "Where does this SQL string's input come from?" |
+| **Edge cases** | `edge_case` | Bugs | "What if the input list has one element?" |
+| **Concept check** | `concept` | Depth | "Why did you choose a `HashMap` here instead of a `List`?" |
+| **Prediction** | `prediction` | Depth | "What will this print if `n = 0`?" |
+| **Complexity** | `complexity` | Depth | "What's the time complexity of this nested loop?" |
+| **Performance** | `performance` | Performance | "How many times does this query run inside the loop?" |
+| **Testing** | `testing` | Testing | "Which input would a test need to reach the `else` branch?" |
+| **Design / readability** | `design` | Advice | "What would change if this function also had to handle CSV?" |
+| **Naming** | `naming` | Advice | "Is `data2` clear to someone else reading this?" |
+| **Language idioms** | `idiom` | Advice | "Is there a more idiomatic way to do this in Python?" |
+| **Style** | `style` | Style | "Does this file mix two quoting styles?" |
 
-Priority order when multiple apply: likely bug > edge case > concept check > complexity > design > style.
+Performance, Testing and Style are off by default (§10b); the learner turns them on. Muted categories are listed in the prompt as not allowed, and a reply using one is discarded.
+
+Priority order when multiple apply: bug > security > edge case > concept > prediction > complexity > performance > testing > design > naming > idiom > style.
 
 ## 5. Interruption / timing logic (critical — this makes or breaks the product)
 
@@ -143,7 +149,7 @@ ponder.pauseSeconds: number (default 8)
 ponder.minChangedLines: number (default 5)
 ponder.cooldownMinutes: number (default 3)
 // the three timing values: used by "custom"; picking a preset overwrites them, changing one selects "custom"
-ponder.mutedCategories: string[]
+ponder.mutedCategories: string[] (category IDs from §4; default ["performance", "testing", "style"])
 ponder.allowFullSolutions: boolean (default false)
 ponder.excludeGlobs: string[] (default [".env*", "**/secrets/**"])
 ponder.provider: "auto" | "copilot" | "anthropic" | "openai" | "gemini" | "deepseek" | "openaiCompatible" (default "auto")
