@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
-import { EditRange, isBulkEdit, linesAfterEdit } from './editInfo';
+import { countPasted, EditRange, isExternalEdit, linesAfterEdit, pastedLines } from './editInfo';
 import { summarizeChange } from './lineDiff';
 import { blockOpenAtEnd, completedBlock, isMidEdit, LineRange } from './syntaxHeuristics';
 import {
@@ -38,10 +38,12 @@ const SYMBOL_TIMEOUT_MS = 1_500;
 
 interface FileWatch {
   doc: vscode.TextDocument;
-  /** The text at the last analysis, when the file was opened, or after a bulk edit. */
+  /** The text at the last analysis, when the file was opened, or after a reload or formatter. */
   baseline: string;
-  /** Hand-typed edits since the baseline that no check has looked at yet. */
+  /** Edits since the baseline that no check has looked at yet. */
   pending: boolean;
+  /** Lines (trimmed) pasted or completed since the baseline. */
+  pasted: Set<string>;
   timer?: NodeJS.Timeout;
   lastEditAt: number;
   /** Lines the last edit ended on, after the edit. */
@@ -79,7 +81,7 @@ export class ChangeTracker implements vscode.Disposable {
 
   private track(doc: vscode.TextDocument): void {
     if (!WATCHED_SCHEMES.has(doc.uri.scheme) || this.files.has(key(doc))) return;
-    this.files.set(key(doc), { doc, baseline: doc.getText(), pending: false, lastEditAt: 0, lastEditLines: [] });
+    this.files.set(key(doc), { doc, baseline: doc.getText(), pending: false, pasted: new Set(), lastEditAt: 0, lastEditLines: [] });
   }
 
   private untrack(doc: vscode.TextDocument): void {
@@ -98,15 +100,18 @@ export class ChangeTracker implements vscode.Disposable {
       endLine: c.range.end.line,
       text: c.text,
     }));
-    if (isBulkEdit(edits)) {
-      // Not typed by hand (paste, AI completion, reload, formatter): restart from here, so it
-      // never counts as the learner's change. Hand edits before it are folded in too.
+    if (isExternalEdit(edits, e.document.isDirty)) {
+      // A reload or formatter isn't the learner's code: restart from here, so it never counts
+      // as their change. Edits before it are folded in too.
       watch.baseline = e.document.getText();
       watch.pending = false;
+      watch.pasted.clear();
       clearTimeout(watch.timer);
-      this.log.debug(`baseline reset ${vscode.workspace.asRelativePath(e.document.uri)}: bulk edit, not counted`);
+      this.log.debug(`baseline reset ${vscode.workspace.asRelativePath(e.document.uri)}: reload or formatter, not counted`);
       return;
     }
+    // Pastes and completions count: the learner should understand code they bring in.
+    for (const line of pastedLines(edits)) watch.pasted.add(line);
 
     watch.lastEditAt = Date.now();
     watch.lastEditLines = linesAfterEdit(edits);
@@ -195,10 +200,13 @@ export class ChangeTracker implements vscode.Disposable {
       this.state,
       decidedAt,
     );
-    this.report(doc, decision);
+    const pasted = countPasted(text, change.addedLines, watch.pasted);
+    // Step 3 passes this to contextBuilder, so the model asks whether they understand that code.
+    this.report(doc, decision, pasted);
     if (decision.action === 'analyze') {
       watch.baseline = text;
       watch.pending = false;
+      watch.pasted.clear();
       // Until step 3 shows real questions, every "would analyze" counts as one for the cooldown.
       this.state = recordQuestion(this.state, decidedAt);
     } else if (decision.action === 'offer') {
@@ -213,10 +221,11 @@ export class ChangeTracker implements vscode.Disposable {
     this.schedule(watch, cooldownLeftMs(this.state, timing, now) + COOLDOWN_MARGIN_MS);
   }
 
-  private report(doc: vscode.TextDocument, d: Decision): void {
+  private report(doc: vscode.TextDocument, d: Decision, pasted = 0): void {
     const name = vscode.workspace.asRelativePath(doc.uri);
     if (d.action !== 'skip') {
-      this.log.info(`would ${d.action} ${name}: ${d.detail}`);
+      const note = pasted > 0 ? `; ${pasted} pasted or completed line${pasted === 1 ? '' : 's'}` : '';
+      this.log.info(`would ${d.action} ${name}: ${d.detail}${note}`);
     } else if (QUIET_SKIPS.has(d.reason)) {
       this.log.debug(`skip ${name}: ${d.reason} (${d.detail})`);
     } else {

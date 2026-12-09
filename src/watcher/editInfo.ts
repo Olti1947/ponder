@@ -7,13 +7,13 @@ export interface EditRange {
   text: string;
 }
 
-/** A change event touching this many lines, or made of this many edits, wasn't typed by hand. */
-export const BULK_LINES = 10;
+/** One event made of this many separate edits is a formatter, replace-all or rename. */
+export const MANY_EDITS = 10;
 /**
- * One change inserting this many lines is a paste or an accepted completion. Typing inserts
- * at most two at once (Enter between auto-closed braces). Multi-line snippets count too.
+ * One change inserting this many non-blank lines is a paste or an accepted completion. Typing
+ * inserts at most one (Enter between auto-closed braces adds a second, but it's blank).
  */
-export const PASTE_LINES = 3;
+export const PASTE_LINES = 2;
 
 const newlines = (s: string) => s.split('\n').length - 1;
 
@@ -34,12 +34,43 @@ export function linesAfterEdit(edits: readonly EditRange[]): number[] {
 }
 
 /**
- * A paste, an accepted AI completion, a reload from disk (git checkout), a formatter or a
- * replace-all: code the learner didn't type, which shouldn't count as their change.
+ * A reload from disk (git checkout, revert, a change made outside VS Code) or a formatter,
+ * replace-all or rename: not code the learner wrote or chose, so it shouldn't count as their
+ * change. Pastes and completions are not external: the learner put that code there on purpose.
+ * A reload is the only change that leaves the document matching the file on disk.
  */
-export function isBulkEdit(edits: readonly EditRange[]): boolean {
-  if (edits.length >= BULK_LINES) return true;
-  if (edits.some((e) => newlines(e.text) >= PASTE_LINES)) return true;
-  const lines = edits.reduce((sum, e) => sum + Math.max(newlines(e.text), e.endLine - e.startLine), 0);
-  return lines >= BULK_LINES;
+export function isExternalEdit(edits: readonly EditRange[], dirtyAfter: boolean): boolean {
+  return !dirtyAfter || edits.length >= MANY_EDITS;
+}
+
+const nonBlankLines = (s: string) =>
+  s
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+
+/**
+ * The lines (trimmed) a paste or accepted completion in this event inserted, so the question
+ * can be about understanding the code rather than why the learner chose it.
+ */
+export function pastedLines(edits: readonly EditRange[]): string[] {
+  return edits.flatMap((e) => {
+    const lines = nonBlankLines(e.text);
+    return lines.length >= PASTE_LINES ? lines : [];
+  });
+}
+
+/**
+ * How many of the changed lines still read as they were pasted. A pasted line the learner has
+ * since edited no longer matches, so it counts as their own.
+ */
+export function countPasted(text: string, addedLines: ReadonlySet<number>, pasted: ReadonlySet<string>): number {
+  if (pasted.size === 0) return 0;
+  const lines = text.split('\n');
+  let count = 0;
+  for (const i of addedLines) {
+    const line = lines[i]?.trim();
+    if (line && pasted.has(line)) count++;
+  }
+  return count;
 }

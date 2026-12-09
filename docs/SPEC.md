@@ -56,7 +56,8 @@ Too many questions = annoying. Too few = useless. Implement a **trigger policy**
 - **Frequency setting:** `low | medium | high` mapping to preset values above.
 - **Don't interrupt when:** a debug session is active, or the user dismissed 3 questions in a row (auto back-off, double the cooldown). A change made during a debug session or a cooldown is checked once it ends.
 - **When unsure, offer instead of guessing:** if the change might be unfinished (unbalanced brackets, an error on the line just typed, or a new Python block at the end of the file), Ponder doesn't call the model. It shows a quiet, non-modal **"Ready for a question?"** (CodeLens + status bar) and analyzes only if the learner accepts. An ignored offer disappears when typing resumes and doesn't start the cooldown; at most one offer per cooldown window. Accepting counts as a question.
-- **Only hand-written code counts:** pastes, accepted AI completions, reloads from disk and formatter runs (one change inserting 3+ lines, or 10+ lines/edits in one event) reset the baseline instead of counting toward the threshold.
+- **Pasted code counts, reloads don't:** pastes and accepted AI completions count toward the threshold like typing, because the learner should understand code they bring in. Reloads from disk (git checkout, revert: the document matches the file afterwards) and formatter, replace-all or rename runs (10+ edits in one event) reset the baseline instead.
+- **Pasted lines are marked:** one change inserting 2+ non-blank lines is a paste or completion. Changed lines that still read as pasted are counted and passed to the model (§6).
 - **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response.
 
 ## 6. Context sent to the LLM
@@ -65,6 +66,7 @@ For each analysis call, build a compact context:
 
 - The current file (or a window of ~150 lines around the change if the file is large).
 - The **diff** of what changed since the last analysis (most important signal).
+- How many changed lines were **pasted or completed** rather than typed, so the model asks whether the learner understands that code ("What does this snippet do when `xs` is empty?") instead of why they chose it.
 - Language ID and file path.
 - Session memory: the last ~5 questions asked and the user's answers (to avoid repeats and build on misunderstandings).
 - Learner profile (see §8): skill level, topics they struggle with, muted categories.
