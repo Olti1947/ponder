@@ -4,7 +4,7 @@ import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
 import { countPasted, EditRange, isExternalEdit, linesAfterEdit, pastedLines } from './editInfo';
 import { summarizeChange } from './lineDiff';
-import { blockOpenAtEnd, completedBlock, isMidEdit, LineRange } from './syntaxHeuristics';
+import { blockOpenAtEnd, completedBlock, indentMatters, isMidEdit, LineRange } from './syntaxHeuristics';
 import {
   cooldownLeftMs,
   Decision,
@@ -172,7 +172,7 @@ export class ChangeTracker implements vscode.Disposable {
 
     const version = doc.version;
     const text = doc.getText();
-    const change = summarizeChange(watch.baseline, text);
+    const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
     const midEdit = isMidEdit(text, doc.languageId) || hasErrorOnLines(doc.uri, watch.lastEditLines);
 
     // Symbols cost a language-server round trip: only ask when they could change the answer.

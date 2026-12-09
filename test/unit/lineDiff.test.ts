@@ -41,3 +41,39 @@ describe('summarizeChange', () => {
     expect([...r.addedLines]).toEqual([3]);
   });
 });
+
+describe('summarizeChange: whitespace-only edits are not worth a question', () => {
+  const fn = lines('function f(a) {', '  const x = a + 1;', '  return x;', '}');
+
+  it('blank lines added or removed don\'t count', () => {
+    const spaced = lines('function f(a) {', '  const x = a + 1;', '', '', '    ', '  return x;', '}');
+    expect(summarizeChange(fn, spaced)).toEqual({ changedLines: 0, addedLines: new Set() });
+    expect(summarizeChange(spaced, fn).changedLines).toBe(0);
+  });
+
+  it('re-indenting doesn\'t count in a brace language', () => {
+    expect(summarizeChange(fn, fn.replace(/^ {2}/gm, '\t')).changedLines).toBe(0);
+  });
+
+  it('trailing spaces and spacing inside a line don\'t count', () => {
+    expect(summarizeChange(fn, fn.replace(/;$/gm, ';   ')).changedLines).toBe(0);
+    expect(summarizeChange(fn, fn.replace('a + 1', 'a+1')).changedLines).toBe(0);
+  });
+
+  it('in Python, moving a line out of a block counts; trailing spaces and blank lines still don\'t', () => {
+    const py = lines('for x in xs:', '    total += x', '    print(total)');
+    const dedented = lines('for x in xs:', '    total += x', 'print(total)');
+    expect(summarizeChange(py, dedented, true)).toEqual({ changedLines: 1, addedLines: new Set([2]) });
+    expect(summarizeChange(py, dedented, false).changedLines).toBe(0);
+    expect(summarizeChange(py, py.replace('total += x', 'total += x  ').replace('xs:\n', 'xs:\n\n'), true).changedLines).toBe(0);
+  });
+
+  it('a real edit among blank lines counts only the code, at its line in the new text', () => {
+    const edited = lines('function f(a) {', '', '  const x = a + 2;', '', '  return x;', '}');
+    expect(summarizeChange(fn, edited)).toEqual({ changedLines: 1, addedLines: new Set([2]) });
+  });
+
+  it('deleting the space in a word still reads as unchanged (an accepted blind spot)', () => {
+    expect(summarizeChange(lines('let a = 1;'), lines('leta = 1;')).changedLines).toBe(0);
+  });
+});

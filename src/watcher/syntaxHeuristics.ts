@@ -28,6 +28,9 @@ const DASH_COMMENT = new Set(['lua', 'sql', 'haskell', 'elm', 'ada']);
 const NO_SINGLE_QUOTE_STRINGS = new Set(['rust', 'haskell', 'ocaml', 'fsharp', 'elm', 'clojure', 'lisp', 'scheme']);
 /** Blocks are opened by a trailing `:` and closed by dedenting. */
 const INDENT_BLOCKS = new Set(['python', 'nim', 'cython']);
+
+/** Languages where indentation is syntax, so re-indenting a line changes the code. */
+export const indentMatters = (languageId: string): boolean => INDENT_BLOCKS.has(languageId);
 /** Case patterns (`a)`) and `${#x}` defeat bracket counting here, so these are never judged mid-edit by brackets. */
 const NO_BRACKET_CHECK = new Set(['shellscript', 'bat']);
 /** A character literal: `'x'`, `'\n'`, `'\''`, `'\u{7B}'`. */
