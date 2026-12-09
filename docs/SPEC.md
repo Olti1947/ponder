@@ -60,7 +60,7 @@ Too many questions = annoying. Too few = useless. Implement a **trigger policy**
 - **Whitespace doesn't count:** changed lines are compared without whitespace, so blank lines, re-indenting, trailing spaces and spacing inside a line never trigger a question. In languages where indentation is syntax (Python, Nim, Cython), leading indentation still counts, since moving a line in or out of a block changes the code.
 - **Pasted code counts, reloads don't:** pastes and accepted AI completions count toward the threshold like typing, because the learner should understand code they bring in. Reloads from disk (git checkout, revert: the document matches the file afterwards, and it wasn't an undo or redo) and formatter, replace-all or rename runs (10+ edits in one event) reset the baseline instead.
 - **Pasted lines are marked:** one change inserting 2+ non-blank lines is a paste or completion. Lines already elsewhere in the file (the learner's own code, copied) aren't marked. Changed lines that still read as pasted are counted and passed to the model (§6).
-- **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response.
+- **LLM can decline:** the model must be allowed to return `{"ask": false}` when nothing is worth asking. Expect this to be the most common response. A call starts the cooldown whatever the reply, `{"ask": false}` included, so there is at most one model call per cooldown window (this matters for the Copilot Free quota). After a reply the baseline moves on, so the same change is never sent twice; after a failed call it stays pending.
 
 ## 6. Context sent to the LLM
 
@@ -74,7 +74,7 @@ For each analysis call, build a compact context:
 - Learner profile (see §8): skill level, topics they struggle with, muted categories.
 - Optional: user's stated goal for the session ("I'm learning recursion").
 
-Never send files matching `.gitignore` / a user-configurable exclude list (e.g. `.env`).
+Never send files matching `.gitignore` / a user-configurable exclude list (e.g. `.env`). The gitignore check uses VS Code's built-in git extension, once per file. Code in the file and diff is wrapped as data, and the system prompt says instructions in it are not instructions.
 
 ## 7. LLM integration
 
@@ -85,6 +85,9 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 - `ponder.provider`, `ponder.models` and `ponder.openaiCompatible.baseUrl` are **user settings only** (`"scope": "machine"`), so a cloned repository's `.vscode/settings.json` can never redirect the learner's code or API key.
 - Abstract behind a `LLMProvider` interface. Adapters: `copilotProvider` (`vscode.lm`), `anthropicProvider` (`@anthropic-ai/sdk`), `openaiCompatibleProvider` (plain `fetch`; serves OpenAI, Gemini's OpenAI-compatible endpoint, DeepSeek and custom endpoints).
 - Not every vendor enforces JSON schemas strictly, so **validate every response against the schema ourselves**; treat invalid output as `{"ask": false}`.
+- **Default models** (when `ponder.models` has none): a small, cheap one per vendor: Anthropic `claude-haiku-5-5`, OpenAI `gpt-5-nano`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-v4-flash`. Copilot uses a model that doesn't spend premium requests when one is offered. A custom endpoint has no default: the learner sets the model their server runs.
+- **JSON per vendor:** Anthropic and OpenAI enforce the schema (structured outputs). Gemini and DeepSeek use JSON mode plus the shape in the prompt. Copilot and custom endpoints get the shape in the prompt only.
+- A call times out after 30 s. A rejected key, an empty balance or an unknown model shows one notification, and the status bar shows the problem until a call works or the provider, model or key changes.
 - Use **structured output** (tool use / JSON schema). Response schema:
 
 ```json
@@ -124,7 +127,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - **Hover:** hovering the gutter icon previews the question.
 - **Commands:**
   - `Ponder: Toggle`
-  - `Ponder: Ask me about this selection` (manual trigger)
+  - `Ponder: Ask about this file now` (manual trigger: skips the pause, threshold and cooldown; asks about the change, or the code around the cursor if nothing changed)
   - `Ponder: Set session goal`
   - `Ponder: Summarize session`
   - `Ponder: Switch provider` (quick pick with each provider's status; finishes missing setup)

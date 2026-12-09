@@ -1,10 +1,16 @@
 import * as vscode from 'vscode';
 import { readSettings, SECTION, syncFrequency, toggleEnabled, updateSetting } from './config';
+import { AnthropicProvider } from './llm/anthropicProvider';
 import { isCopilotAvailable } from './llm/copilot';
+import { CopilotProvider } from './llm/copilotProvider';
+import { OpenAICompatibleProvider } from './llm/openaiCompatibleProvider';
+import { ProviderFailure } from './llm/provider';
+import { jsonModeOf } from './llm/requests';
 import { providerChoices } from './llm/providerChoices';
 import {
   ActiveProvider,
   NO_COPILOT_REASON,
+  noKeyReason,
   ProviderAvailability,
   resolveProvider,
   unavailableReason,
@@ -12,7 +18,8 @@ import {
 import { ApiKeyStore } from './llm/secrets';
 import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
-import { TIMING_KEYS } from './settings';
+import { modelFor, TIMING_KEYS } from './settings';
+import { AnalyzeOutcome, Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
 import { ChangeTracker } from './watcher/changeTracker';
@@ -48,6 +55,10 @@ export function activate(context: vscode.ExtensionContext): void {
     };
   };
 
+  // A key rejected, a quota used up or a model unknown: shown in the status bar until fixed.
+  let problem: Problem;
+  let notified = '';
+
   // Re-reads everything each time; cheap, and avoids stale state between sources.
   // A sequence number drops results from slower, older refreshes. Never rejects.
   let seq = 0;
@@ -57,6 +68,9 @@ export function activate(context: vscode.ExtensionContext): void {
     let provider: ActiveProvider;
     try {
       provider = resolveProvider(settings.provider, await availability(settings.compatibleBaseUrl));
+      if (provider.kind === 'ready' && problem?.provider === provider.id) {
+        provider = { kind: 'none', reason: `${PROVIDERS[provider.id].label}: ${escapeMarkdown(problem.message)}.` };
+      }
     } catch (err) {
       console.error('[Ponder] Refresh failed:', err);
       provider = { kind: 'none', reason: `Ponder hit an unexpected error: ${escapeMarkdown(String(err))}` };
@@ -73,11 +87,83 @@ export function activate(context: vscode.ExtensionContext): void {
     return provider;
   };
 
+  /** The provider to call now, built from the settings and the stored key. */
+  const lookupProvider = async (): Promise<ProviderLookup> => {
+    const settings = readSettings();
+    const active = resolveProvider(settings.provider, await availability(settings.compatibleBaseUrl));
+    if (active.kind === 'none') return { reason: active.reason };
+    const id = active.id;
+    const configured = modelFor(settings.models, id);
+    try {
+      if (id === 'copilot') return { provider: await CopilotProvider.create(configured) };
+      const key = await apiKeys.get(id);
+      if (!key && id !== 'openaiCompatible') return { reason: noKeyReason(id) };
+      const model = configured || PROVIDERS[id].defaultModel;
+      if (!model) return { reason: 'Set the model your server runs in ponder.models, e.g. { "openaiCompatible": "llama3.2" }.' };
+      if (id === 'anthropic') return { provider: new AnthropicProvider(key!, model) };
+      const baseUrl = id === 'openaiCompatible' ? settings.compatibleBaseUrl : PROVIDERS[id].baseUrl!;
+      return { provider: new OpenAICompatibleProvider(id, baseUrl, model, jsonModeOf(id), key) };
+    } catch (err) {
+      if (err instanceof ProviderFailure) {
+        onProblem({ provider: id, kind: err.kind, message: err.message });
+        return { reason: err.message };
+      }
+      throw err;
+    }
+  };
+
+  const onProblem = (p: Problem): void => {
+    if (p?.provider === problem?.provider && p?.kind === problem?.kind) return;
+    problem = p;
+    void refresh();
+    if (!p) {
+      notified = '';
+      return;
+    }
+    // One notification per problem; the status bar keeps showing it until it is fixed.
+    const id = `${p.provider}:${p.kind}`;
+    if (id === notified) return;
+    notified = id;
+    const fix =
+      p.kind === 'auth' && p.provider !== 'copilot' ? 'Set API key' : p.kind === 'model' ? 'Open Settings' : 'Switch provider';
+    void vscode.window.showWarningMessage(`Ponder: ${p.message}.`, fix).then((choice) => {
+      if (choice === 'Set API key') void vscode.commands.executeCommand('ponder.setApiKey');
+      else if (choice === 'Open Settings') void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.models');
+      else if (choice === 'Switch provider') void vscode.commands.executeCommand('ponder.switchProvider');
+    });
+  };
+
+  const engine = new QuestionEngine(log, lookupProvider, onProblem);
+  const tracker = new ChangeTracker(log, engine);
+
   context.subscriptions.push(
     statusBar,
     log,
-    new ChangeTracker(log),
+    tracker,
     vscode.commands.registerCommand('ponder.showLog', () => log.show(true)),
+    vscode.commands.registerCommand('ponder.askNow', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor) {
+        vscode.window.showInformationMessage('Ponder: open a file to ask about.');
+        return;
+      }
+      const outcome = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
+        () => tracker.askNow(editor),
+      );
+      const messages: Record<Exclude<AnalyzeOutcome, 'asked'>, string> & Record<'excluded' | 'not-watched', string> = {
+        declined: 'Nothing worth asking about here right now.',
+        stale: 'The code changed while Ponder was thinking. Try again.',
+        failed: "Ponder couldn't get a question. The log says why.",
+        busy: 'Ponder is already preparing a question.',
+        excluded: 'Ponder never looks at this file (excluded or ignored by git).',
+        'not-watched': "Ponder doesn't look at this kind of editor.",
+      };
+      // Step 4 shows the question in the editor and the side panel; until then it is in the log.
+      const text = outcome === 'asked' ? 'Ponder has a question. Until the panel exists, it is in the log.' : messages[outcome];
+      const choice = await vscode.window.showInformationMessage(`Ponder: ${text}`, 'Show log');
+      if (choice) log.show(true);
+    }),
     vscode.commands.registerCommand('ponder.toggle', async () => {
       await toggleEnabled();
       await refresh();
@@ -133,6 +219,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration(SECTION)) return;
+      // A different provider or model may fix the problem: the next call will tell.
+      if (['provider', 'models', 'openaiCompatible.baseUrl'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) {
+        problem = undefined;
+      }
       const changed = {
         frequency: e.affectsConfiguration(`${SECTION}.frequency`),
         timing: TIMING_KEYS.some((k) => e.affectsConfiguration(`${SECTION}.${k}`)),
@@ -142,7 +232,10 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       void refresh();
     }),
-    apiKeys.onDidChange(() => void refresh()),
+    apiKeys.onDidChange(() => {
+      problem = undefined;
+      void refresh();
+    }),
     vscode.lm.onDidChangeChatModels(() => void refresh()),
   );
 

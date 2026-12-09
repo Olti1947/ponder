@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
+import { isGitIgnored } from '../context/gitIgnore';
+import { AnalyzeOutcome, QuestionEngine } from '../tutor/questionEngine';
 import { countPasted, EditRange, isExternalEdit, linesAfterEdit, newPastedLines } from './editInfo';
 import { summarizeChange } from './lineDiff';
 import { blockOpenAtEnd, completedBlock, indentMatters, isMidEdit, LineRange } from './syntaxHeuristics';
@@ -11,6 +13,7 @@ import {
   gate,
   INITIAL_STATE,
   judgeChange,
+  MAX_LINES,
   PolicyState,
   recordOffer,
   recordQuestion,
@@ -48,22 +51,29 @@ interface FileWatch {
   lastEditAt: number;
   /** Lines the last edit ended on, after the edit. */
   lastEditLines: number[];
+  /** Git ignores the file, so it is never sent (checked once, before the first analysis). */
+  gitIgnored?: boolean;
 }
 
 /** Fire just after the cooldown ends, not just before it. */
 const COOLDOWN_MARGIN_MS = 250;
 
 /**
- * Watches edits and, after each pause, asks the trigger policy whether Ponder would analyze
- * the change. Typing only restarts a timer; the diff runs once per pause, so there is no lag.
- * Step 2 stops at logging the decision; step 3 sends the change to the model.
+ * Watches edits and, after each pause, asks the trigger policy whether to analyze the change;
+ * if so, the question engine sends it to the model. Typing only restarts a timer; the diff runs
+ * once per pause, so there is no lag.
  */
 export class ChangeTracker implements vscode.Disposable {
   private readonly files = new Map<string, FileWatch>();
   private state: PolicyState = INITIAL_STATE;
   private readonly disposables: vscode.Disposable[];
+  /** Cancels a call in flight when the extension shuts down. */
+  private readonly shutdown = new AbortController();
 
-  constructor(private readonly log: vscode.LogOutputChannel) {
+  constructor(
+    private readonly log: vscode.LogOutputChannel,
+    private readonly engine: QuestionEngine,
+  ) {
     for (const doc of vscode.workspace.textDocuments) this.track(doc);
     this.disposables = [
       vscode.workspace.onDidOpenTextDocument((doc) => this.track(doc)),
@@ -152,7 +162,7 @@ export class ChangeTracker implements vscode.Disposable {
         enabled: settings.enabled,
         languageId: doc.languageId,
         languages: settings.languages,
-        excluded: isExcluded(doc, settings.excludeGlobs),
+        excluded: isExcluded(doc, settings.excludeGlobs) || watch.gitIgnored === true,
         lineCount: doc.lineCount,
         debugging: vscode.debug.activeDebugSession !== undefined,
         msSinceLastEdit: now - watch.lastEditAt,
@@ -203,19 +213,77 @@ export class ChangeTracker implements vscode.Disposable {
       decidedAt,
     );
     const pasted = countPasted(text, change.addedLines, watch.pasted);
-    // Step 3 passes this to contextBuilder, so the model asks whether they understand that code.
-    this.report(doc, decision, pasted);
     if (decision.action === 'analyze') {
-      watch.baseline = text;
-      watch.pending = false;
-      watch.pasted.clear();
-      // Until step 3 shows real questions, every "would analyze" counts as one for the cooldown.
+      if (await this.ignoredByGit(watch)) return;
+      this.report(doc, decision, pasted);
+      // The cooldown starts with the call, so other files wait instead of calling meanwhile.
+      // A reply of {"ask": false} keeps it running too: at most one call per cooldown window.
       this.state = recordQuestion(this.state, decidedAt);
-    } else if (decision.action === 'offer') {
+      await this.send(watch, version, text, change.addedLines, pasted);
+      return;
+    }
+    this.report(doc, decision, pasted);
+    if (decision.action === 'offer') {
       // Step 4 shows "Ready for a question?"; accepting it will analyze and start the cooldown.
       // Until then the change stays pending, and an ignored offer costs nothing.
       this.state = recordOffer(this.state, decidedAt);
     }
+  }
+
+  /**
+   * Sends the change to the model. Afterwards the baseline moves on, so the same change is
+   * never sent twice, unless the call failed: then it stays pending for the next pause.
+   */
+  private async send(
+    watch: FileWatch,
+    version: number,
+    text: string,
+    addedLines: ReadonlySet<number>,
+    pastedLines: number,
+  ): Promise<AnalyzeOutcome> {
+    const outcome = await this.engine.analyze(
+      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines },
+      this.shutdown.signal,
+    );
+    if (outcome === 'busy') {
+      this.log.info(`skip ${vscode.workspace.asRelativePath(watch.doc.uri)}: another question is being prepared`);
+    } else if (outcome !== 'failed' && this.files.get(key(watch.doc)) === watch) {
+      watch.baseline = text;
+      watch.pasted.clear();
+      // Edits made during the call stay pending; their pause already scheduled a check.
+      if (watch.doc.version === version) watch.pending = false;
+    }
+    return outcome;
+  }
+
+  /**
+   * "Ponder: Ask about this file now": analyzes the file without waiting for a pause, a
+   * threshold or the cooldown. Starts the cooldown like any question.
+   */
+  async askNow(editor: vscode.TextEditor): Promise<AnalyzeOutcome | 'excluded' | 'not-watched'> {
+    const doc = editor.document;
+    const watch = this.files.get(key(doc));
+    if (!watch) return 'not-watched';
+    const settings = readSettings();
+    if (isExcluded(doc, settings.excludeGlobs) || (await this.ignoredByGit(watch))) return 'excluded';
+    if (doc.lineCount > MAX_LINES) return 'excluded';
+
+    const text = doc.getText();
+    const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
+    // Nothing changed: ask about the code around the cursor instead.
+    const focus = change.addedLines.size > 0 ? change.addedLines : new Set([editor.selection.active.line]);
+    clearTimeout(watch.timer);
+    this.state = recordQuestion(this.state, Date.now());
+    return this.send(watch, doc.version, text, focus, countPasted(text, change.addedLines, watch.pasted));
+  }
+
+  /** Checks once per file whether git ignores it; such a file is then always skipped as excluded. */
+  private async ignoredByGit(watch: FileWatch): Promise<boolean> {
+    watch.gitIgnored ??= await isGitIgnored(watch.doc.uri);
+    if (watch.gitIgnored) {
+      this.report(watch.doc, { action: 'skip', reason: 'excluded', detail: 'git ignores this file' });
+    }
+    return watch.gitIgnored;
   }
 
   /** Look again when the cooldown ends, so a change made during it isn't lost. */
@@ -227,7 +295,8 @@ export class ChangeTracker implements vscode.Disposable {
     const name = vscode.workspace.asRelativePath(doc.uri);
     if (d.action !== 'skip') {
       const note = pasted > 0 ? `; ${pasted} pasted or completed line${pasted === 1 ? '' : 's'}` : '';
-      this.log.info(`would ${d.action} ${name}: ${d.detail}${note}`);
+      // Offers become "Ready for a question?" in step 4.
+      this.log.info(`${d.action === 'analyze' ? 'analyzing' : 'would offer'} ${name}: ${d.detail}${note}`);
     } else if (QUIET_SKIPS.has(d.reason)) {
       this.log.debug(`skip ${name}: ${d.reason} (${d.detail})`);
     } else {
@@ -236,6 +305,7 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.shutdown.abort();
     for (const watch of this.files.values()) clearTimeout(watch.timer);
     this.files.clear();
     for (const d of this.disposables) d.dispose();
