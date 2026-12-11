@@ -6,3 +6,4 @@ design/**
 docs/**
 tsconfig.json
 **/*.map
+panel-dev/**

@@ -20,6 +20,7 @@ import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
 import { modelFor, TIMING_KEYS } from './settings';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
+import { PanelView } from './ui/panelView';
 import { QuestionPresenter } from './ui/questionPresenter';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
@@ -153,6 +154,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const tracker = new ChangeTracker(log, engine);
   presenter = new QuestionPresenter(log, engine.onDidAsk, tracker.onDidOffer, () => tracker.recordDismissal());
   const shown = presenter;
+  const panel = new PanelView(context.extensionUri, shown);
 
   /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
   const reportOutcome = async (outcome: AskNowOutcome): Promise<void> => {
@@ -180,10 +182,13 @@ export function activate(context: vscode.ExtensionContext): void {
     tracker,
     engine,
     shown,
+    panel,
     shown.onDidChangeWaiting(() => void refresh()),
-    vscode.commands.registerCommand('ponder.showQuestion', () => {
+    vscode.commands.registerCommand('ponder.showQuestion', async () => {
       if (shown.waiting) tracker.recordEngagement('opened a question');
-      return shown.reveal();
+      // Opens the panel beside the code and brings the question's lines into view.
+      await panel.show();
+      await shown.revealCode();
     }),
     vscode.commands.registerCommand('ponder.dismissQuestion', () => shown.dismiss()),
     vscode.commands.registerCommand('ponder.acceptOffer', async () => {
