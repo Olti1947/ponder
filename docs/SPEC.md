@@ -146,9 +146,9 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 ## 9. UI components (VS Code)
 
 - **Status bar item:** on/off toggle, frequency, and `🦉 Ponder · 1 question` (warning background) when a question is waiting; clicking it brings the question's lines into view.
-- **Inline indicator:** an orange "?" in the margin with the line tinted, a wavy underline on the anchored lines, and a CodeLens (`🦉 Ponder has a question · <Type>` · `Dismiss`; its tooltip is the question) — non-blocking, never steals focus. The marker follows edits above it and clears when its lines change, the file closes, or Ponder is turned off. On Save As, rename or a language change (VS Code closes and reopens the document) it moves to the reopened file when the text matches within 5 s. Until the side panel exists, clicking the CodeLens shows the question as a message with a Dismiss button.
+- **Inline indicator:** an orange "?" in the margin with the line tinted, a wavy underline on the anchored lines, and a CodeLens (`🦉 Ponder has a question · <Type>` · `Dismiss`; its tooltip is the question) — non-blocking, never steals focus. The marker follows edits above it and clears when its lines change, the file closes, or Ponder is turned off. On Save As, rename or a language change (VS Code closes and reopens the document) it moves to the reopened file when the text matches within 5 s. Clicking the CodeLens, the status bar item or **Show question** opens the side panel beside the code and brings the question's lines into view; focus stays in the editor.
 - **Offer:** when Ponder isn't sure the code is finished (§5), `🦉 Ready for a question?` appears as a CodeLens above it; clicking asks right away. It disappears when typing resumes.
-- **Side panel (Webview, React):** shows the current question, answer box, hint button, conversation thread, and session history.
+- **Side panel (Webview, React):** a **Ponder** view in its own activity-bar container (🦉 icon). Header `🦉 PONDER · Session · 14 min`; the conversation (Ponder's messages with an orange border, the learner's in teal, hints dashed, correct answers green); **Show in code** · **Dismiss**; an answer box with ⏎ and a Hint button (off until step 5). When no question is waiting it gives advice that fits: how to ask (⌘⌥P / Ctrl+Alt+P), or "Ponder is off" with **Turn on**, or "needs a model" with the reason and **Set up**. The header's session starts with the first question and again after an hour without one. A badge `1` on the icon when a question is waiting (VS Code only allows it once the panel has been opened in the session). It never opens or takes focus by itself, except after **Ask about this code now** or a clicked "Ready for a question?", when it opens beside the code with the new question and focus stays in the editor. Surfaces and text use `--vscode-*` theme colours; the accents stay orange and teal. A dev page (`npm run panel:dev`, Vite) renders the same components with mock data in dark and light themes.
 - **Hover:** hovering the question's lines shows the question, its type and concept, with Show question · Dismiss. The question text is escaped; the hover's links run only Ponder's own commands.
 - **Commands:**
   - `Ponder: Toggle`
@@ -239,7 +239,7 @@ Flow: `changeTracker` → `triggerPolicy` (should we even call?) → `contextBui
 ## 12. Tech stack
 
 - TypeScript, VS Code Extension API
-- React for the webview panel (bundled with esbuild or Vite)
+- React for the webview panel, bundled with esbuild (`dist/panel.js`); Vite only for the dev page (`npm run panel:dev`), never shipped
 - `@anthropic-ai/sdk`; plain `fetch` for OpenAI-compatible vendors (no other LLM SDKs); `vscode.lm` for Copilot
 - `diff` npm package for line diffs
 - Vitest/Mocha for unit tests; `@vscode/test-electron` for integration tests

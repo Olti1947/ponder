@@ -221,25 +221,51 @@
           "markdownDescription": "Base URL for `openaiCompatible`, e.g. `http://localhost:11434/v1` (Ollama) or `https://openrouter.ai/api/v1`."
         }
       }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ponder",
+          "title": "Ponder",
+          "icon": "media/ponder.svg"
+        }
+      ]
+    },
+    "views": {
+      "ponder": [
+        {
+          "type": "webview",
+          "id": "ponder.panel",
+          "name": "Question"
+        }
+      ]
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",
-    "watch": "npm run build -- --watch",
+    "build": "npm run build:extension && npm run build:panel",
+    "build:extension": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",
+    "build:panel": "esbuild src/ui/panel/main.tsx --bundle --outfile=dist/panel.js --format=iife --platform=browser --target=chrome120 --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --sourcemap",
+    "panel:dev": "vite panel-dev",
+    "watch": "npm run build:extension -- --watch",
     "typecheck": "tsc --noEmit",
     "pretest": "node -e \"const [a,b]=process.versions.node.split('.').map(Number);if(a<22||(a===22&&b<12)){console.error('Ponder needs Node 22.12+ (you have '+process.version+'). Run: nvm use');process.exit(1)}\"",
     "test": "vitest run",
-    "vscode:prepublish": "npm run typecheck && npm run build -- --minify"
+    "vscode:prepublish": "npm run typecheck && npm run build:extension -- --minify && npm run build:panel -- --minify"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "@types/vscode": "~1.100.0",
     "esbuild": "^0.28.2",
     "typescript": "^5.9.3",
+    "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
-    "diff": "^9.0.0"
+    "diff": "^9.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }
