@@ -208,6 +208,8 @@ export function activate(context: vscode.ExtensionContext): void {
         { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
         () => tracker.acceptOffer(),
       );
+      // The learner accepted the offer: open the panel with the question beside the code.
+      if (outcome === 'asked') await panel.show();
       await reportOutcome(outcome);
     }),
     vscode.commands.registerCommand('ponder.showLog', () => log.show(true)),
