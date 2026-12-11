@@ -1,7 +1,7 @@
 // What the side panel shows for the waiting question. Pure: no `vscode`.
 
 import { Question } from '../llm/prompts';
-import { PanelState } from '../ui/panel/protocol';
+import { PanelState, PanelStatus } from '../ui/panel/protocol';
 import { CATEGORY_LABEL } from './categories';
 
 /**
@@ -11,12 +11,14 @@ import { CATEGORY_LABEL } from './categories';
  */
 export function panelState(
   q: { question: Question; line: number } | undefined,
-  sessionStartedAt: number,
+  sessionStartedAt: number | undefined,
+  status: PanelStatus = { kind: 'ready' },
   canAnswer = false,
 ): PanelState {
-  if (!q) return { sessionStartedAt, messages: [], hasQuestion: false, canAnswer };
+  if (!q) return { sessionStartedAt, status, messages: [], hasQuestion: false, canAnswer };
   return {
     sessionStartedAt,
+    status,
     messages: [{ kind: 'ai', label: `${CATEGORY_LABEL[q.question.category]} · line ${q.line}`, text: q.question.question }],
     hasQuestion: true,
     canAnswer,

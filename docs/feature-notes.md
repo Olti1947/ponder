@@ -15,7 +15,9 @@ didn't) ask. Updated with every PR that adds such a feature.
 | It follows your code | Type above the question and it moves with the code; change the lines it's about and it goes away. It survives Save As, renaming the file and changing its language. | ✅ | ☐ |
 | Dismiss | Click **Dismiss** above the code. Three dismissals in a row make Ponder wait twice as long between questions; asking for a question, accepting an offer or opening one resets the count. | ✅ | ☐ |
 | The Ponder panel | The 🦉 icon in the activity bar opens Ponder's panel with the waiting question, **Show in code** and **Dismiss**. You can drag it to the other sidebar. | 🔄 step 4b | ☐ |
-| Badge on the icon | A "1" on the 🦉 icon means a question is waiting. The panel never opens by itself. | 🔄 step 4b | ☐ |
+| Badge on the icon | A "1" on the 🦉 icon means a question is waiting. The panel never opens by itself. The badge appears once you've opened the panel in that session; before that, the status bar shows "1 question". | 🔄 step 4b | ☐ |
+| Ask now opens the panel | After **Ask about this code now**, the panel opens beside your code with the question, and you can keep typing. | 🔄 step 4b | ☐ |
+| The panel tells you what's wrong | With no question, the panel says how to ask, or that Ponder is off (**Turn on**), or that it needs a model (**Set up**). | 🔄 step 4b | ☐ |
 | Open the question | Click the CodeLens or `🦉 Ponder · 1 question` in the status bar: the panel opens beside your code and your cursor stays where it was. | 🔄 step 4b | ☐ |
 | Jump to the question | Click `🦉 Ponder · 1 question` in the status bar to bring the question's lines into view. | ✅ | ☐ |
 

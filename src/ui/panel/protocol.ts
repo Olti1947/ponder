@@ -9,9 +9,13 @@ export interface PanelMessage {
   text: string;
 }
 
+/** Whether Ponder can ask right now, so the panel's advice fits (SPEC §9). */
+export type PanelStatus = { kind: 'ready' } | { kind: 'off' } | { kind: 'setup'; reason: string };
+
 export interface PanelState {
-  /** When this session started (ms since epoch), for "Session · 14 min". */
-  sessionStartedAt: number;
+  /** When this session started (ms since epoch), for "Session · 14 min"; none before the first question. */
+  sessionStartedAt?: number;
+  status: PanelStatus;
   /** The conversation about the waiting question; empty when none is waiting. */
   messages: PanelMessage[];
   /** A question is waiting: the panel offers Show in code and Dismiss. */
@@ -26,6 +30,8 @@ export type FromPanel =
   | { type: 'ready' }
   | { type: 'showInCode' }
   | { type: 'dismiss' }
+  | { type: 'turnOn' }
+  | { type: 'setUp' }
   | { type: 'hint' }
   | { type: 'answer'; text: string };
 
@@ -43,6 +49,8 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'ready':
     case 'showInCode':
     case 'dismiss':
+    case 'turnOn':
+    case 'setUp':
     case 'hint':
       return { type: m.type };
     case 'answer': {
@@ -55,8 +63,21 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
   }
 }
 
-/** The header's session length: "just started", "14 min", "1 h 5 min". */
-export function sessionLabel(startedAt: number, now: number): string {
+/** A session ends after this long without a question; the next question starts a new one. */
+export const SESSION_GAP_MS = 60 * 60_000;
+
+/**
+ * When the current session started, after a question arrives at `now`: the first question
+ * starts a session, and so does one after more than `SESSION_GAP_MS` without questions.
+ */
+export function sessionAfterQuestion(startedAt: number | undefined, lastQuestionAt: number | undefined, now: number): number {
+  if (startedAt === undefined || lastQuestionAt === undefined || now - lastQuestionAt > SESSION_GAP_MS) return now;
+  return startedAt;
+}
+
+/** The header's session length: "just started", "14 min", "1 h 5 min"; empty before the first question. */
+export function sessionLabel(startedAt: number | undefined, now: number): string {
+  if (startedAt === undefined) return '';
   const min = Math.floor(Math.max(0, now - startedAt) / 60_000);
   if (min < 1) return 'Session · just started';
   if (min < 60) return `Session · ${min} min`;

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { panelState } from '../tutor/panelState';
-import { parseFromPanel, ToPanel } from './panel/protocol';
+import { PanelStatus, parseFromPanel, sessionAfterQuestion, ToPanel } from './panel/protocol';
+import { Question } from '../llm/prompts';
 import { QuestionPresenter } from './questionPresenter';
 
 /**
@@ -11,17 +12,41 @@ import { QuestionPresenter } from './questionPresenter';
 export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'ponder.panel';
   private view?: vscode.WebviewView;
-  private readonly sessionStartedAt = Date.now();
+  /** The session starts with the first question, and again after an hour without one. */
+  private sessionStartedAt?: number;
+  private lastQuestionAt?: number;
+  private lastQuestion?: Question;
+  private status: PanelStatus = { kind: 'ready' };
   private readonly disposables: vscode.Disposable[];
 
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly presenter: QuestionPresenter,
+    /** The learner opened the question's code: counts as engagement (resets the dismissal streak). */
+    private readonly onEngage: () => void,
   ) {
     this.disposables = [
       vscode.window.registerWebviewViewProvider(PanelView.viewId, this),
-      presenter.onDidChangeQuestion(() => this.update()),
+      presenter.onDidChangeQuestion(() => this.questionChanged()),
     ];
+  }
+
+  /** Whether Ponder can ask right now (on, off, or needing a model), so the empty panel's advice fits. */
+  setStatus(status: PanelStatus): void {
+    if (JSON.stringify(status) === JSON.stringify(this.status)) return;
+    this.status = status;
+    this.update();
+  }
+
+  private questionChanged(): void {
+    const question = this.presenter.current?.question;
+    if (question && question !== this.lastQuestion) {
+      const now = Date.now();
+      this.sessionStartedAt = sessionAfterQuestion(this.sessionStartedAt, this.lastQuestionAt, now);
+      this.lastQuestionAt = now;
+    }
+    this.lastQuestion = question;
+    this.update();
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -33,8 +58,12 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       const msg = parseFromPanel(raw);
       if (!msg) return;
       if (msg.type === 'ready') this.update();
-      else if (msg.type === 'showInCode') void this.presenter.revealCode();
-      else if (msg.type === 'dismiss') this.presenter.dismiss();
+      else if (msg.type === 'showInCode') {
+        if (this.presenter.waiting) this.onEngage();
+        void this.presenter.revealCode();
+      } else if (msg.type === 'dismiss') this.presenter.dismiss();
+      else if (msg.type === 'turnOn') void vscode.commands.executeCommand('ponder.toggle');
+      else if (msg.type === 'setUp') void vscode.commands.executeCommand('ponder.switchProvider');
       // 'hint' and 'answer' arrive with step 5 (#7); the panel doesn't offer them yet.
     });
     view.onDidDispose(() => {
@@ -57,7 +86,10 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   private update(): void {
     if (!this.view) return;
     const current = this.presenter.current;
-    void this.view.webview.postMessage({ type: 'state', state: panelState(current, this.sessionStartedAt) } satisfies ToPanel);
+    void this.view.webview.postMessage({
+      type: 'state',
+      state: panelState(current, this.sessionStartedAt, this.status),
+    } satisfies ToPanel);
     this.view.badge = current ? { value: 1, tooltip: '1 question' } : undefined;
   }
 

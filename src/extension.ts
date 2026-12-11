@@ -36,6 +36,11 @@ async function offerBaseUrlSetting(message: string): Promise<boolean> {
   return true;
 }
 
+/** The status bar's reason is Markdown-escaped for its trusted tooltip; the panel shows plain text. */
+function panelReason(reason: string): string {
+  return reason.replace(/\\([\\`*_{}[\]()<>#+\-.!|~])/g, '$1');
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   const apiKeys = new ApiKeyStore(context.secrets);
   const statusBar = new PonderStatusBar();
@@ -61,8 +66,9 @@ export function activate(context: vscode.ExtensionContext): void {
   // A key rejected, a quota used up or a model unknown: shown in the status bar until fixed.
   let problem: Problem;
   let notified = '';
-  // Created below; the status bar asks it whether a question is waiting.
+  // Created below; the status bar asks it whether a question is waiting, the panel shows the status.
   let presenter: QuestionPresenter | undefined;
+  let panelView: PanelView | undefined;
 
   // Re-reads everything each time; cheap, and avoids stale state between sources.
   // A sequence number drops results from slower, older refreshes. Never rejects.
@@ -81,6 +87,10 @@ export function activate(context: vscode.ExtensionContext): void {
       provider = { kind: 'none', reason: `Ponder hit an unexpected error: ${escapeMarkdown(String(err))}` };
     }
     if (mine === seq) {
+      // The panel's empty state gives advice that fits: on, off, or needing a model.
+      panelView?.setStatus(
+        !settings.enabled ? { kind: 'off' } : provider.kind === 'none' ? { kind: 'setup', reason: panelReason(provider.reason) } : { kind: 'ready' },
+      );
       statusBar.render({
         enabled: settings.enabled,
         frequency: settings.frequency,
@@ -154,7 +164,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const tracker = new ChangeTracker(log, engine);
   presenter = new QuestionPresenter(log, engine.onDidAsk, tracker.onDidOffer, () => tracker.recordDismissal());
   const shown = presenter;
-  const panel = new PanelView(context.extensionUri, shown);
+  const panel = new PanelView(context.extensionUri, shown, () => tracker.recordEngagement('opened the question in code'));
+  panelView = panel;
+  void refresh();
 
   /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
   const reportOutcome = async (outcome: AskNowOutcome): Promise<void> => {
@@ -217,6 +229,8 @@ export function activate(context: vscode.ExtensionContext): void {
         { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
         () => tracker.askNow(editor),
       );
+      // The learner asked: open the panel with the question beside the code (focus stays in the editor).
+      if (outcome === 'asked') await panel.show();
       await reportOutcome(outcome);
     }),
     vscode.commands.registerCommand('ponder.toggle', async () => {

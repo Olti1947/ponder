@@ -10,6 +10,7 @@ const started = Date.now() - 14 * 60_000;
 
 const conversation: PanelState = {
   sessionStartedAt: started,
+  status: { kind: 'ready' },
   hasQuestion: true,
   canAnswer: true,
   messages: [
@@ -32,13 +33,20 @@ const conversation: PanelState = {
 
 /** What learners see until step 5: the question, Show in code and Dismiss. */
 const questionOnly: PanelState = { ...conversation, canAnswer: false, messages: conversation.messages.slice(0, 1) };
-const empty: PanelState = { sessionStartedAt: started, hasQuestion: false, canAnswer: false, messages: [] };
+const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, messages: [] };
+const off: PanelState = { ...empty, status: { kind: 'off' } };
+const setup: PanelState = {
+  ...empty,
+  status: { kind: 'setup', reason: 'No model available. Sign in to GitHub Copilot (free), or run "Ponder: Set API key".' },
+};
 
 const log = (m: unknown) => console.log('[panel → extension]', m);
 const views: [string, PanelState][] = [
   ['Conversation (step 5)', conversation],
   ['Question (now)', questionOnly],
   ['No question', empty],
+  ['Ponder off', off],
+  ['Needs a model', setup],
 ];
 
 createRoot(document.getElementById('root')!).render(

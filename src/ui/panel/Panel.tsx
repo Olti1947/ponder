@@ -2,7 +2,7 @@
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
 import { KeyboardEvent, useState } from 'react';
-import { FromPanel, PanelMessage, PanelState, sessionLabel, splitInlineCode } from './protocol';
+import { FromPanel, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
 
 interface Props {
   state: PanelState;
@@ -25,7 +25,7 @@ export function Panel({ state, now, send }: Props) {
           ))}
         </div>
       ) : (
-        <Empty />
+        <Empty status={state.status} send={send} />
       )}
 
       {state.hasQuestion && (
@@ -67,7 +67,34 @@ function InlineCode({ text }: { text: string }) {
   );
 }
 
-function Empty() {
+/** No question waiting: advice that fits what Ponder can do right now. */
+function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) => void }) {
+  if (status.kind === 'off') {
+    return (
+      <div className="empty">
+        <p>Ponder is off.</p>
+        <p>It won’t look at your code or ask questions until you turn it on.</p>
+        <div className="actions">
+          <button type="button" onClick={() => send({ type: 'turnOn' })}>
+            Turn on
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (status.kind === 'setup') {
+    return (
+      <div className="empty">
+        <p>Ponder needs a model before it can ask.</p>
+        <p>{status.reason}</p>
+        <div className="actions">
+          <button type="button" onClick={() => send({ type: 'setUp' })}>
+            Set up
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="empty">
       <p>No question right now.</p>

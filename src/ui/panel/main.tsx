@@ -15,7 +15,7 @@ declare function acquireVsCodeApi(): VsCodeApi;
 const vscode = acquireVsCodeApi();
 const root = createRoot(document.getElementById('root')!);
 // Shown again at once when the view is hidden and shown, before the extension answers.
-let state: PanelState = vscode.getState() ?? { sessionStartedAt: Date.now(), messages: [], hasQuestion: false, canAnswer: false };
+let state: PanelState = vscode.getState() ?? { status: { kind: 'ready' }, messages: [], hasQuestion: false, canAnswer: false };
 
 const render = () => root.render(<Panel state={state} now={Date.now()} send={(m) => vscode.postMessage(m)} />);
 
