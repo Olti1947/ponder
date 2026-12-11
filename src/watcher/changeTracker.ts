@@ -16,6 +16,8 @@ import {
   judgeChange,
   MAX_LINES,
   PolicyState,
+  recordAnswer,
+  recordDismissal,
   recordOffer,
   recordQuestion,
   SkipReason,
@@ -66,8 +68,15 @@ const SAVE_SETTLE_MS = 500;
 /** A disk read slower than this (network drive, sleeping remote) leaves the edit counted. */
 const RELOAD_READ_MS = 2_000;
 
+/** "Ready for a question?" shown above the code Ponder isn't sure is finished (SPEC §5). */
+export interface Offer {
+  uri: vscode.Uri;
+  /** 0-based line the offer sits above. */
+  line: number;
+}
+
 /** What "Ask about this code now" did, so the command can say so. */
-export type AskNowOutcome = AnalyzeOutcome | 'excluded' | 'too-long' | 'git-retry' | 'cannot-check' | 'not-watched';
+export type AskNowOutcome = AnalyzeOutcome | 'off' | 'excluded' | 'too-long' | 'git-retry' | 'cannot-check' | 'not-watched';
 
 /** Fire just after the cooldown ends, not just before it. */
 const COOLDOWN_MARGIN_MS = 250;
@@ -85,6 +94,10 @@ export class ChangeTracker implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[];
   /** Cancels a call in flight when the extension shuts down. */
   private readonly shutdown = new AbortController();
+  private readonly offers = new vscode.EventEmitter<Offer | undefined>();
+  /** An offer to show, or `undefined` when it no longer stands (typing resumed, a question came). */
+  readonly onDidOffer = this.offers.event;
+  private offer?: Offer;
 
   constructor(
     private readonly log: vscode.LogOutputChannel,
@@ -100,7 +113,10 @@ export class ChangeTracker implements vscode.Disposable {
         if (watch) watch.savedAt = Date.now();
       }),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration(`${SECTION}.enabled`)) this.checkPending();
+        if (!e.affectsConfiguration(`${SECTION}.enabled`)) return;
+        // Off means off: an offer made before can't be accepted any more.
+        if (!readSettings().enabled) this.setOffer(undefined);
+        this.checkPending();
       }),
       // Edits made while debugging were skipped; look at them once the session ends.
       vscode.debug.onDidTerminateDebugSession(() => {
@@ -197,6 +213,8 @@ export class ChangeTracker implements vscode.Disposable {
     // Their own code copied or moved within the file isn't marked as pasted.
     for (const line of newPastedLines(edits, e.document.getText())) watch.pasted.add(line);
 
+    // An ignored offer disappears when typing resumes (SPEC §5).
+    if (this.offer?.uri.toString() === key(e.document)) this.setOffer(undefined);
     watch.lastEditAt = Date.now();
     watch.lastEditLines = linesAfterEdit(edits);
     watch.pending = true;
@@ -347,6 +365,9 @@ export class ChangeTracker implements vscode.Disposable {
     }
     this.report(doc, decision, pasted);
     if (decision.action === 'offer') {
+      // Above the code that changed, or where the learner last typed.
+      const line = Math.min(...(change.addedLines.size > 0 ? change.addedLines : new Set(watch.lastEditLines.length ? watch.lastEditLines : [0])));
+      this.setOffer({ uri: doc.uri, line });
       // Step 4 shows "Ready for a question?"; accepting it will analyze and start the cooldown.
       // Until then the change stays pending, and an ignored offer costs nothing.
       this.state = recordOffer(this.state, decidedAt);
@@ -373,6 +394,7 @@ export class ChangeTracker implements vscode.Disposable {
       // meanwhile. A reply of {"ask": false} keeps it running too: at most one call per window.
       () => (this.state = recordQuestion(this.state, Date.now())),
     );
+    if (outcome === 'asked') this.setOffer(undefined);
     if (outcome === 'busy') {
       this.log.info(`skip ${vscode.workspace.asRelativePath(watch.doc.uri)}: another question is being prepared`);
       if (watch.pending) this.retryAfterCooldown(watch, readSettings().timing, Date.now());
@@ -383,6 +405,42 @@ export class ChangeTracker implements vscode.Disposable {
       if (watch.doc.version === version) watch.pending = false;
     }
     return outcome;
+  }
+
+  private setOffer(offer: Offer | undefined): void {
+    if (offer === undefined && this.offer === undefined) return;
+    this.offer = offer;
+    this.offers.fire(offer);
+  }
+
+  /**
+   * "Ready for a question?" clicked: analyzes the change it was offered for. It was already
+   * judged worth an offer, so the pause, threshold and cooldown don't apply again.
+   */
+  async acceptOffer(): Promise<AskNowOutcome> {
+    const offer = this.offer;
+    this.setOffer(undefined);
+    if (!readSettings().enabled) return 'off';
+    const watch = offer && this.files.get(offer.uri.toString());
+    if (!watch) return 'not-watched';
+    const doc = watch.doc;
+    if (isExcluded(doc, readSettings().excludeGlobs)) return 'excluded';
+    const git = await this.gitCheck(watch);
+    if (git !== 'not-ignored') return git === 'ignored' ? 'excluded' : git === 'retry' ? 'git-retry' : 'cannot-check';
+    const text = doc.getText();
+    const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
+    return this.send(watch, doc.version, text, change.addedLines, countPasted(text, change.addedLines, watch.pasted));
+  }
+
+  /** The learner dismissed a question: three in a row double the cooldown (SPEC §5). */
+  recordDismissal(): void {
+    this.state = recordDismissal(this.state);
+    this.log.info(`question dismissed (${this.state.dismissStreak} in a row)`);
+  }
+
+  /** The learner answered a question: the dismissal streak starts over. Step 5 calls this. */
+  recordAnswer(): void {
+    this.state = recordAnswer(this.state);
   }
 
   /**
@@ -448,6 +506,7 @@ export class ChangeTracker implements vscode.Disposable {
 
   dispose(): void {
     this.shutdown.abort();
+    this.offers.dispose();
     this.closed.clear();
     for (const watch of this.files.values()) clearTimeout(watch.timer);
     this.files.clear();

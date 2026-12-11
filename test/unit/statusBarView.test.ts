@@ -40,6 +40,19 @@ describe('statusBarView', () => {
     expect(v.tooltip).toContain('Your code is sent to DeepSeek');
   });
 
+  it('a waiting question shows "1 question" on the warning background, and clicking shows it', () => {
+    const v = statusBarView({ ...base, questionWaiting: true });
+    expect(v.text).toBe('🦉 Ponder · 1 question');
+    expect(v.warning).toBe(true);
+    expect(v.command).toBe('ponder.showQuestion');
+    expect(v.tooltip).toContain('command:ponder.dismissQuestion');
+  });
+
+  it('a waiting question never shows while Ponder is off or has no model', () => {
+    expect(statusBarView({ ...base, enabled: false, questionWaiting: true }).text).toBe('🦉 Ponder · Off');
+    expect(statusBarView({ ...base, provider: { kind: 'none', reason: 'x' }, questionWaiting: true }).text).toBe('🦉 Ponder · Set up');
+  });
+
   it('shows Custom when the user set their own timing', () => {
     const v = statusBarView({ ...base, frequency: 'custom' });
     expect(v.text).toBe('🦉 Ponder · Custom');

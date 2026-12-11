@@ -26,6 +26,14 @@ export type ProviderLookup = { provider: LLMProvider } | { reason: string };
 /** A call failed in a way the learner can fix; `undefined` once a call works again. */
 export type Problem = { provider: ProviderId; kind: FailureKind; message: string } | undefined;
 
+/** A question the model asked: shown in the editor by `QuestionPresenter`. */
+export interface AskedQuestion {
+  question: Question;
+  doc: vscode.TextDocument;
+  /** The text the question was asked about; its anchor refers to these lines. */
+  text: string;
+}
+
 /** Questions remembered so the model doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
 /** Failures in a row, of any kind, before the status bar shows a problem: Ponder isn't working. */
@@ -39,18 +47,15 @@ export class QuestionEngine {
   private readonly recent: string[] = [];
   private busy = false;
   private failures = 0;
-  private current?: { question: Question; uri: vscode.Uri };
+  private readonly asked = new vscode.EventEmitter<AskedQuestion>();
+  /** Fires for every question that passed validation and still fits the code. */
+  readonly onDidAsk = this.asked.event;
 
   constructor(
     private readonly log: vscode.LogOutputChannel,
     private readonly getProvider: () => Promise<ProviderLookup>,
     private readonly onProblem: (problem: Problem) => void,
   ) {}
-
-  /** The question waiting for an answer, if any. */
-  get currentQuestion(): { question: Question; uri: vscode.Uri } | undefined {
-    return this.current;
-  }
 
   /** `onStart` runs when the model call really starts (not when it's busy or there's no model). */
   async analyze(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void = () => {}): Promise<AnalyzeOutcome> {
@@ -141,7 +146,6 @@ export class QuestionEngine {
       return 'stale';
     }
 
-    this.current = { question: analysis, uri: req.doc.uri };
     this.recent.push(analysis.question);
     if (this.recent.length > RECENT_QUESTIONS) this.recent.shift();
     const { anchor } = analysis;
@@ -149,7 +153,12 @@ export class QuestionEngine {
       `question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took}): ${analysis.question}`,
     );
     analysis.hints.forEach((h, i) => this.log.debug(`  hint ${i + 1}: ${h}`));
+    this.asked.fire({ question: analysis, doc: req.doc, text: req.after });
     return 'asked';
+  }
+
+  dispose(): void {
+    this.asked.dispose();
   }
 }
 

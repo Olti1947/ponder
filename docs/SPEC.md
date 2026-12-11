@@ -145,10 +145,11 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 
 ## 9. UI components (VS Code)
 
-- **Status bar item:** on/off toggle, frequency, and a small indicator when a question is waiting.
-- **Inline indicator:** a gutter icon / CodeLens ("🦉 Ponder has a question") on the anchored line — non-blocking, never steals focus.
+- **Status bar item:** on/off toggle, frequency, and `🦉 Ponder · 1 question` (warning background) when a question is waiting; clicking it brings the question's lines into view.
+- **Inline indicator:** an orange "?" in the margin with the line tinted, a wavy underline on the anchored lines, and a CodeLens (`🦉 Ponder has a question · <Type>` · `Dismiss`; its tooltip is the question) — non-blocking, never steals focus. The marker follows edits above it and clears when its lines change, the file closes, or Ponder is turned off. Until the side panel exists, clicking the CodeLens shows the question as a message with a Dismiss button.
+- **Offer:** when Ponder isn't sure the code is finished (§5), `🦉 Ready for a question?` appears as a CodeLens above it; clicking asks right away. It disappears when typing resumes.
 - **Side panel (Webview, React):** shows the current question, answer box, hint button, conversation thread, and session history.
-- **Hover:** hovering the gutter icon previews the question.
+- **Hover:** hovering the question's lines shows the question, its type and concept, with Show question · Dismiss. The question text is escaped; the hover's links run only Ponder's own commands.
 - **Commands:**
   - `Ponder: Toggle`
   - `Ponder: Ask about this code now` (manual trigger, `Cmd+Alt+P` / `Ctrl+Alt+P`, editor right-click menu, status bar tooltip: skips the pause, threshold and cooldown; not available while Ponder is off: the palette entry offers to turn it on; asks about the selected lines; with nothing selected, about the whole file, sent whole up to 1,000 lines, else ~150 lines around the latest change or the cursor)

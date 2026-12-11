@@ -6,6 +6,16 @@ didn't) ask. Updated with every PR that adds such a feature.
 
 **Status:** ✅ in `develop` · 🔄 in an open PR · 🕒 planned. Tick **Video** once it's covered.
 
+## A question in the editor
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| The "?" in the margin | An orange "?" and a tinted line mark the question; a wavy underline shows the lines it's about. | 🔄 step 4a | ☐ |
+| Read it without clicking | Hover over the underlined lines, or over the CodeLens above them, to read the question. | 🔄 step 4a | ☐ |
+| It follows your code | Type above the question and it moves with the code; change the lines it's about and it goes away. | 🔄 step 4a | ☐ |
+| Dismiss | Click **Dismiss** above the code. Three dismissals in a row make Ponder wait twice as long between questions. | 🔄 step 4a | ☐ |
+| Jump to the question | Click `🦉 Ponder · 1 question` in the status bar to bring the question's lines into view. | 🔄 step 4a | ☐ |
+
 ## Asking on demand
 
 | Feature | How to use it | Status | Video |
@@ -16,7 +26,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Off means off | While Ponder is off, the shortcut and right-click entry disappear; the command in the palette offers **Turn on and ask**. Nothing is sent while off. | ✅ | ☐ |
 | Ask about a selection | Select lines first: the question is about those lines, even unchanged ones. | ✅ | ☐ |
 | No selection = whole file | With nothing selected, the question can be about any part of the file (files up to 1,000 lines are sent whole). | ✅ | ☐ |
-| "Ready for a question?" | When Ponder isn't sure your code is finished, it offers instead of asking. Click to get the question. | 🕒 step 4 | ☐ |
+| "Ready for a question?" | When Ponder isn't sure your code is finished, `🦉 Ready for a question?` appears above it. Click to get the question; it disappears when you keep typing. | 🔄 step 4a | ☐ |
 
 ## The status bar item
 
