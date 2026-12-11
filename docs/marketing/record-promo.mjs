@@ -1,22 +1,25 @@
-// Records docs/marketing/promo-video.html as a 1920×1080 video, one full loop.
+// Renders docs/marketing/promo-video.html to docs/marketing/out/promo-video.mp4, frame by frame:
+// the page is paused, each frame's time is set exactly, a screenshot is taken and piped into
+// ffmpeg. Exact from the first frame and independent of how fast the machine is.
 //
 //   npm run promo:record
 //
-// Needs Playwright with its Chromium (development only):
-//   npm install -D playwright && npx playwright install chromium
-// Writes docs/marketing/out/promo-video.webm; if ffmpeg is installed, also promo-video.mp4.
+// Needs (development only): npm install -D playwright && npx playwright install chromium
+// and ffmpeg (macOS: brew install ffmpeg).
 
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, 'out');
-// Opens paused at 0:00; playback starts once the fonts are ready, so no frame uses fallback fonts.
+const mp4 = join(out, 'promo-video.mp4');
 const page = pathToFileURL(join(here, 'promo-video.html')).href + '?clean&pause';
 const SIZE = { width: 1920, height: 1080 };
 const LOOP_SECONDS = 42;
+const FPS = 30;
 
 let chromium;
 try {
@@ -25,33 +28,49 @@ try {
   console.error('Playwright is not installed. Run: npm install -D playwright && npx playwright install chromium');
   process.exit(1);
 }
+if (spawnSync('ffmpeg', ['-version']).status !== 0) {
+  console.error('ffmpeg is not installed (macOS: brew install ffmpeg).');
+  process.exit(1);
+}
+mkdirSync(out, { recursive: true });
 
-rmSync(join(out, 'raw'), { recursive: true, force: true });
-mkdirSync(join(out, 'raw'), { recursive: true });
+const ffmpeg = spawn(
+  'ffmpeg',
+  ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4],
+  { stdio: ['pipe', 'inherit', 'inherit'] },
+);
+const encoded = once(ffmpeg, 'close');
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1, recordVideo: { dir: join(out, 'raw'), size: SIZE } });
-const tab = await context.newPage();
-const videoStart = Date.now(); // the recording starts with the page
+const tab = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 1 });
 await tab.goto(page);
 await tab.evaluate(() => document.fonts.ready);
-await tab.evaluate(() => document.getElementById('play').click());
-const playAt = (Date.now() - videoStart) / 1000; // seconds of still frames before playback, trimmed below
-await tab.waitForTimeout(LOOP_SECONDS * 1000 + 500);
-await context.close(); // finishes writing the video
-await browser.close();
 
-const raw = readdirSync(join(out, 'raw')).find((f) => f.endsWith('.webm'));
-const webm = join(out, 'promo-video.webm');
-renameSync(join(out, 'raw', raw), webm);
-rmSync(join(out, 'raw'), { recursive: true, force: true });
-console.log(`Recorded ${webm}`);
-
-if (spawnSync('ffmpeg', ['-version']).status === 0) {
-  const mp4 = join(out, 'promo-video.mp4');
-  // Starts where playback started, one loop long; H.264 for players and social media.
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', playAt.toFixed(2), '-i', webm, '-t', String(LOOP_SECONDS), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '18', '-movflags', '+faststart', mp4]);
-  console.log(`Converted ${mp4}`);
-} else {
-  console.log(`ffmpeg not found: keeping the .webm (it plays in browsers and uploads to YouTube); its first ${playAt.toFixed(1)} s are a still frame. Install ffmpeg for a trimmed .mp4.`);
+const frames = Math.round(LOOP_SECONDS * FPS);
+for (let i = 0; i < frames; i++) {
+  await tab.evaluate(
+    ([time, step]) => {
+      // `t` and `render` are the video's own timeline (promo-video.html).
+      t = time;
+      render(time);
+      // Pip's CSS animations run on the clock: step them with the frames instead.
+      for (const a of document.getAnimations()) {
+        a.pause();
+        a.currentTime = (Number(a.currentTime) || 0) + step;
+      }
+    },
+    [i / FPS, 1000 / FPS],
+  );
+  const frame = await tab.screenshot({ type: 'jpeg', quality: 95 });
+  if (!ffmpeg.stdin.write(frame)) await once(ffmpeg.stdin, 'drain');
+  if (i % FPS === 0) process.stdout.write(`\r${Math.round((100 * i) / frames)}%`);
 }
+ffmpeg.stdin.end();
+await browser.close();
+const [code] = await encoded;
+if (code !== 0) {
+  console.error(`\nffmpeg failed (exit ${code}).`);
+  process.exit(1);
+}
+console.log(`\rRendered ${mp4} (${frames} frames, ${FPS} fps)`);

@@ -147,5 +147,7 @@ as a React component on one composition (1920×1080, 30 fps), and include the re
 
 - **By hand:** open `promo-video.html?clean` in a browser window sized to 1920×1080 and record
   it (macOS: Cmd+Shift+5; or OBS Studio).
-- **By script:** a Playwright script opens the page at exactly 1920×1080, records one loop and
-  saves a video file; ffmpeg converts it to MP4.
+- **By script:** `npm run promo:record` renders the page frame by frame at exactly 1920×1080 and
+  30 fps with Playwright and pipes the frames into ffmpeg, giving `docs/marketing/out/promo-video.mp4`
+  (about 1 minute). Needs `npm install` (Playwright is a dev dependency),
+  `npx playwright install chromium` once, and ffmpeg (`brew install ffmpeg`).
