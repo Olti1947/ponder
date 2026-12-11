@@ -20,6 +20,7 @@ import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
 import { modelFor, TIMING_KEYS } from './settings';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
+import { QuestionPresenter } from './ui/questionPresenter';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
 import { AskNowOutcome, ChangeTracker } from './watcher/changeTracker';
@@ -59,6 +60,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // A key rejected, a quota used up or a model unknown: shown in the status bar until fixed.
   let problem: Problem;
   let notified = '';
+  // Created below; the status bar asks it whether a question is waiting.
+  let presenter: QuestionPresenter | undefined;
 
   // Re-reads everything each time; cheap, and avoids stale state between sources.
   // A sequence number drops results from slower, older refreshes. Never rejects.
@@ -80,6 +83,7 @@ export function activate(context: vscode.ExtensionContext): void {
       statusBar.render({
         enabled: settings.enabled,
         frequency: settings.frequency,
+        questionWaiting: presenter?.waiting ?? false,
         provider,
         models: settings.models,
         compatibleBaseUrl: settings.compatibleBaseUrl,
@@ -147,11 +151,48 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const engine = new QuestionEngine(log, lookupProvider, onProblem);
   const tracker = new ChangeTracker(log, engine);
+  presenter = new QuestionPresenter(log, engine.onDidAsk, tracker.onDidOffer, () => tracker.recordDismissal());
+  const shown = presenter;
+
+  /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
+  const reportOutcome = async (outcome: AskNowOutcome): Promise<void> => {
+    // A question shows itself in the editor: no message needed.
+    if (outcome === 'asked') return;
+    const messages: Record<Exclude<AskNowOutcome, 'asked'>, string> = {
+      off: 'Ponder is off. Turn it on from the status bar to get questions.',
+      declined: 'Nothing worth asking about here right now.',
+      stale: 'The code changed while Ponder was thinking. Try again.',
+      failed: "Ponder couldn't get a question. The log says why.",
+      busy: 'Ponder is already preparing a question. Try again in a moment.',
+      excluded: 'Ponder never looks at this file: it matches ponder.excludeGlobs, a built-in exclusion, or .gitignore.',
+      'too-long': `This file is too long for Ponder (over ${MAX_LINES.toLocaleString()} lines).`,
+      'git-retry': "Git isn't ready to say whether it ignores this file. Try again in a moment.",
+      'cannot-check': "Ponder can't check .gitignore for a file on another machine, so it doesn't send it.",
+      'not-watched': "Ponder doesn't look at this kind of editor.",
+    };
+    const choice = await vscode.window.showInformationMessage(`Ponder: ${messages[outcome]}`, 'Show log');
+    if (choice) log.show(true);
+  };
 
   context.subscriptions.push(
     statusBar,
     log,
     tracker,
+    engine,
+    shown,
+    shown.onDidChangeWaiting(() => void refresh()),
+    vscode.commands.registerCommand('ponder.showQuestion', () => {
+      if (shown.waiting) tracker.recordEngagement('opened a question');
+      return shown.reveal();
+    }),
+    vscode.commands.registerCommand('ponder.dismissQuestion', () => shown.dismiss()),
+    vscode.commands.registerCommand('ponder.acceptOffer', async () => {
+      const outcome = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
+        () => tracker.acceptOffer(),
+      );
+      await reportOutcome(outcome);
+    }),
     vscode.commands.registerCommand('ponder.showLog', () => log.show(true)),
     vscode.commands.registerCommand('ponder.askNow', async () => {
       // Off means off: nothing is sent, even on request. The command stays in the palette so
@@ -171,21 +212,7 @@ export function activate(context: vscode.ExtensionContext): void {
         { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
         () => tracker.askNow(editor),
       );
-      const messages: Record<Exclude<AskNowOutcome, 'asked'>, string> = {
-        declined: 'Nothing worth asking about here right now.',
-        stale: 'The code changed while Ponder was thinking. Try again.',
-        failed: "Ponder couldn't get a question. The log says why.",
-        busy: 'Ponder is already preparing a question. Try again in a moment.',
-        excluded: 'Ponder never looks at this file: it matches ponder.excludeGlobs, a built-in exclusion, or .gitignore.',
-        'too-long': `This file is too long for Ponder (over ${MAX_LINES.toLocaleString()} lines).`,
-        'git-retry': "Git isn't ready to say whether it ignores this file. Try again in a moment.",
-        'cannot-check': "Ponder can't check .gitignore for a file on another machine, so it doesn't send it.",
-        'not-watched': "Ponder doesn't look at this kind of editor.",
-      };
-      // Step 4 shows the question in the editor and the side panel; until then it is in the log.
-      const text = outcome === 'asked' ? 'Ponder has a question. Until the panel exists, it is in the log.' : messages[outcome];
-      const choice = await vscode.window.showInformationMessage(`Ponder: ${text}`, 'Show log');
-      if (choice) log.show(true);
+      await reportOutcome(outcome);
     }),
     vscode.commands.registerCommand('ponder.toggle', async () => {
       await toggleEnabled();
@@ -242,6 +269,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (!e.affectsConfiguration(SECTION)) return;
+      // Off means off: nothing waits in the editor either.
+      if (e.affectsConfiguration(`${SECTION}.enabled`) && !readSettings().enabled) shown.clear('Ponder was turned off');
       // A different provider or model may fix the problem: the next call will tell.
       if (['provider', 'models', 'openaiCompatible.baseUrl'].some((k) => e.affectsConfiguration(`${SECTION}.${k}`))) {
         problem = undefined;

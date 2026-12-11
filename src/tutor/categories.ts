@@ -34,3 +34,19 @@ export const DEFAULT_MUTED: readonly Category[] = ['performance', 'testing', 'st
 export function allowedCategories(muted: readonly Category[] = DEFAULT_MUTED): Category[] {
   return CATEGORIES.filter((c) => !muted.includes(c));
 }
+
+/** How a category is named to the learner (CodeLens, hover, settings). */
+export const CATEGORY_LABEL: Readonly<Record<Category, string>> = {
+  bug: 'Bug',
+  security: 'Security',
+  edge_case: 'Edge case',
+  concept: 'Concept check',
+  prediction: 'Prediction',
+  complexity: 'Complexity',
+  performance: 'Performance',
+  testing: 'Testing',
+  design: 'Design',
+  naming: 'Naming',
+  idiom: 'Idiom',
+  style: 'Style',
+};

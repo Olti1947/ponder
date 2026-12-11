@@ -49,6 +49,21 @@
         "command": "ponder.askNow",
         "title": "Ask about this code now",
         "category": "Ponder"
+      },
+      {
+        "command": "ponder.showQuestion",
+        "title": "Show question",
+        "category": "Ponder"
+      },
+      {
+        "command": "ponder.dismissQuestion",
+        "title": "Dismiss question",
+        "category": "Ponder"
+      },
+      {
+        "command": "ponder.acceptOffer",
+        "title": "Ready for a question",
+        "category": "Ponder"
       }
     ],
     "keybindings": [
@@ -71,6 +86,10 @@
         {
           "command": "ponder.askNow",
           "when": "editorIsOpen"
+        },
+        {
+          "command": "ponder.acceptOffer",
+          "when": "false"
         }
       ]
     },

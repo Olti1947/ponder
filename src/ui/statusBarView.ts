@@ -11,6 +11,8 @@ export interface StatusBarState {
   /** `ponder.models`; a missing entry = provider default. */
   models: ModelMap;
   compatibleBaseUrl: string;
+  /** A question is shown in the editor, waiting for the learner. */
+  questionWaiting?: boolean;
 }
 
 export interface StatusBarView {
@@ -20,7 +22,7 @@ export interface StatusBarView {
   /** VS Code only allows warning/error backgrounds on status bar items, not the brand orange. */
   warning: boolean;
   /** What clicking the item runs: toggle normally, the provider switcher when setup is needed. */
-  command: 'ponder.toggle' | 'ponder.switchProvider';
+  command: 'ponder.toggle' | 'ponder.switchProvider' | 'ponder.showQuestion';
 }
 
 const FREQUENCY_LABEL: Record<Frequency, string> = { low: 'Low', medium: 'Medium', high: 'High', custom: 'Custom' };
@@ -59,12 +61,23 @@ export function statusBarView(s: StatusBarState): StatusBarView {
   const { id } = s.provider;
   const configured = modelFor(s.models, id);
   const model = configured ? escapeMarkdown(configured) : 'default model';
+  const details =
+    `Model: ${PROVIDERS[id].label} · ${model}\n\n` +
+    `${destinationOf(id, s.compatibleBaseUrl)}\n\n[Ask about this code now](command:ponder.askNow) · ${links}`;
+  if (s.questionWaiting) {
+    // The same warning background as "Set up": VS Code offers no orange for status bar items.
+    return {
+      text: '🦉 Ponder · 1 question',
+      tooltip:
+        '**A question is waiting.** [Show question](command:ponder.showQuestion) · [Dismiss](command:ponder.dismissQuestion)\n\n' +
+        details,
+      warning: true,
+      command: 'ponder.showQuestion',
+    };
+  }
   return {
     text: `🦉 Ponder · ${FREQUENCY_LABEL[s.frequency]}`,
-    tooltip:
-      `**Ponder is on** · ${FREQUENCY_LABEL[s.frequency]} frequency\n\n` +
-      `Model: ${PROVIDERS[id].label} · ${model}\n\n` +
-      `${destinationOf(id, s.compatibleBaseUrl)}\n\n[Ask about this code now](command:ponder.askNow) · ${links}`,
+    tooltip: `**Ponder is on** · ${FREQUENCY_LABEL[s.frequency]} frequency\n\n${details}`,
     warning: false,
     command: 'ponder.toggle',
   };
