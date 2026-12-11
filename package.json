@@ -227,6 +227,8 @@
     "build": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",
     "watch": "npm run build -- --watch",
     "typecheck": "tsc --noEmit",
+    "promo:build": "node docs/marketing/build-promo.mjs",
+    "promo:record": "node docs/marketing/record-promo.mjs",
     "pretest": "node -e \"const [a,b]=process.versions.node.split('.').map(Number);if(a<22||(a===22&&b<12)){console.error('Ponder needs Node 22.12+ (you have '+process.version+'). Run: nvm use');process.exit(1)}\"",
     "test": "vitest run",
     "vscode:prepublish": "npm run typecheck && npm run build -- --minify"
@@ -235,6 +237,7 @@
     "@types/node": "^22.20.7",
     "@types/vscode": "~1.100.0",
     "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   },
