@@ -421,6 +421,7 @@ export class ChangeTracker implements vscode.Disposable {
     const offer = this.offer;
     this.setOffer(undefined);
     if (!readSettings().enabled) return 'off';
+    this.recordEngagement('accepted an offer');
     const watch = offer && this.files.get(offer.uri.toString());
     if (!watch) return 'not-watched';
     const doc = watch.doc;
@@ -438,9 +439,14 @@ export class ChangeTracker implements vscode.Disposable {
     this.log.info(`question dismissed (${this.state.dismissStreak} in a row)`);
   }
 
-  /** The learner answered a question: the dismissal streak starts over. Step 5 calls this. */
-  recordAnswer(): void {
+  /**
+   * The learner engaged with Ponder (asked for a question, accepted an offer, opened one; from
+   * step 5 also answered one): the dismissal streak starts over, so "three in a row" means it.
+   */
+  recordEngagement(why: string): void {
+    if (this.state.dismissStreak === 0) return;
     this.state = recordAnswer(this.state);
+    this.log.info(`dismissal streak reset: ${why}`);
   }
 
   /**
@@ -449,6 +455,7 @@ export class ChangeTracker implements vscode.Disposable {
    * whole file. Starts the cooldown like any question.
    */
   async askNow(editor: vscode.TextEditor): Promise<AskNowOutcome> {
+    this.recordEngagement('asked for a question');
     const doc = editor.document;
     const watch = this.files.get(key(doc));
     if (!watch) return 'not-watched';

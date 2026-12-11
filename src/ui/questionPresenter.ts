@@ -3,6 +3,7 @@ import { Question } from '../llm/prompts';
 import { AskedQuestion } from '../tutor/questionEngine';
 import { codeLensTitle, codeLensTooltip, Edit, followEdits, hoverMarkdown, LineSpan, OFFER_TITLE } from '../tutor/questionState';
 import { Offer } from '../watcher/changeTracker';
+import { MOVE_MS } from '../watcher/fileMemory';
 
 /** The orange "?" in the margin (design/mockups.html `.owl`). */
 const GUTTER_ICON = vscode.Uri.parse(
@@ -32,6 +33,13 @@ interface Shown {
 export class QuestionPresenter implements vscode.Disposable {
   private shown?: Shown;
   private offer?: Offer;
+  /**
+   * The question's file just closed. VS Code closes and reopens a document on Save As, rename
+   * and a language change; if the same text reopens within `MOVE_MS`, the question moves there.
+   */
+  private closing?: { text: string; timer: NodeJS.Timeout };
+  /** When each document opened, to recognise the new one if it opened before the old closed. */
+  private readonly openedAt = new Map<string, number>();
   private readonly marker = vscode.window.createTextEditorDecorationType({
     gutterIconPath: GUTTER_ICON,
     gutterIconSize: 'contain',
@@ -66,10 +74,8 @@ export class QuestionPresenter implements vscode.Disposable {
         this.lensesChanged.fire();
       }),
       vscode.workspace.onDidChangeTextDocument((e) => this.follow(e)),
-      vscode.workspace.onDidCloseTextDocument((doc) => {
-        if (this.shown?.uri.toString() === doc.uri.toString()) this.clear('its file was closed');
-        if (this.offer?.uri.toString() === doc.uri.toString()) this.offer = undefined;
-      }),
+      vscode.workspace.onDidOpenTextDocument((doc) => this.opened(doc)),
+      vscode.workspace.onDidCloseTextDocument((doc) => this.closed(doc)),
       vscode.window.onDidChangeVisibleTextEditors(() => this.paint()),
       vscode.languages.registerCodeLensProvider(SELECTOR, {
         onDidChangeCodeLenses: this.lensesChanged.event,
@@ -77,6 +83,43 @@ export class QuestionPresenter implements vscode.Disposable {
       }),
       vscode.languages.registerHoverProvider(SELECTOR, { provideHover: (doc, pos) => this.hover(doc, pos) }),
     ];
+  }
+
+  private opened(doc: vscode.TextDocument): void {
+    const now = Date.now();
+    this.openedAt.set(doc.uri.toString(), now);
+    for (const [k, t] of this.openedAt) if (now - t > MOVE_MS) this.openedAt.delete(k);
+    if (this.closing && this.shown && doc.getText() === this.closing.text) this.moveTo(doc);
+  }
+
+  private closed(doc: vscode.TextDocument): void {
+    this.openedAt.delete(doc.uri.toString());
+    if (this.offer?.uri.toString() === doc.uri.toString()) this.offer = undefined;
+    if (this.shown?.uri.toString() !== doc.uri.toString()) return;
+    const text = doc.getText();
+    // Save As or rename may open the new document first: it opened moments ago with the same text.
+    const now = Date.now();
+    const twin = vscode.workspace.textDocuments.find(
+      (d) => d !== doc && !d.isClosed && text !== '' && now - (this.openedAt.get(d.uri.toString()) ?? 0) <= MOVE_MS && d.getText() === text,
+    );
+    if (twin) {
+      this.moveTo(twin);
+      return;
+    }
+    clearTimeout(this.closing?.timer);
+    this.closing = { text, timer: setTimeout(() => this.clear('its file was closed'), MOVE_MS) };
+  }
+
+  /** The question's file reopened, or reopened under a new name: the question follows it. */
+  private moveTo(doc: vscode.TextDocument): void {
+    if (!this.shown) return;
+    clearTimeout(this.closing?.timer);
+    this.closing = undefined;
+    const from = this.shown.uri;
+    this.shown.uri = doc.uri;
+    if (from.toString() !== doc.uri.toString()) this.log.debug(`question moved to ${vscode.workspace.asRelativePath(doc.uri)}`);
+    this.paint();
+    this.lensesChanged.fire();
   }
 
   /** A question is waiting. */
@@ -87,6 +130,8 @@ export class QuestionPresenter implements vscode.Disposable {
   private show({ question, doc, text }: AskedQuestion): void {
     const span = { start: question.anchor.startLine - 1, end: question.anchor.endLine - 1 };
     // One question at a time: a new one replaces the old.
+    clearTimeout(this.closing?.timer);
+    this.closing = undefined;
     this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1) };
     this.paint();
     this.lensesChanged.fire();
@@ -95,6 +140,8 @@ export class QuestionPresenter implements vscode.Disposable {
 
   /** Removes the question from the editor. */
   clear(why?: string): void {
+    clearTimeout(this.closing?.timer);
+    this.closing = undefined;
     if (!this.shown) return;
     if (why) this.log.info(`question cleared: ${why}`);
     this.shown = undefined;
@@ -195,6 +242,7 @@ export class QuestionPresenter implements vscode.Disposable {
   }
 
   dispose(): void {
+    clearTimeout(this.closing?.timer);
     for (const d of this.disposables) d.dispose();
   }
 }

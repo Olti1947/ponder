@@ -12,8 +12,8 @@ didn't) ask. Updated with every PR that adds such a feature.
 |---|---|---|---|
 | The "?" in the margin | An orange "?" and a tinted line mark the question; a wavy underline shows the lines it's about. | 🔄 step 4a | ☐ |
 | Read it without clicking | Hover over the underlined lines, or over the CodeLens above them, to read the question. | 🔄 step 4a | ☐ |
-| It follows your code | Type above the question and it moves with the code; change the lines it's about and it goes away. | 🔄 step 4a | ☐ |
-| Dismiss | Click **Dismiss** above the code. Three dismissals in a row make Ponder wait twice as long between questions. | 🔄 step 4a | ☐ |
+| It follows your code | Type above the question and it moves with the code; change the lines it's about and it goes away. It survives Save As, renaming the file and changing its language. | 🔄 step 4a | ☐ |
+| Dismiss | Click **Dismiss** above the code. Three dismissals in a row make Ponder wait twice as long between questions; asking for a question, accepting an offer or opening one resets the count. | 🔄 step 4a | ☐ |
 | Jump to the question | Click `🦉 Ponder · 1 question` in the status bar to bring the question's lines into view. | 🔄 step 4a | ☐ |
 
 ## Asking on demand

@@ -181,7 +181,10 @@ export function activate(context: vscode.ExtensionContext): void {
     engine,
     shown,
     shown.onDidChangeWaiting(() => void refresh()),
-    vscode.commands.registerCommand('ponder.showQuestion', () => shown.reveal()),
+    vscode.commands.registerCommand('ponder.showQuestion', () => {
+      if (shown.waiting) tracker.recordEngagement('opened a question');
+      return shown.reveal();
+    }),
     vscode.commands.registerCommand('ponder.dismissQuestion', () => shown.dismiss()),
     vscode.commands.registerCommand('ponder.acceptOffer', async () => {
       const outcome = await vscode.window.withProgress(
