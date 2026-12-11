@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ponder · promo video</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Ponder promo video. Built from docs/marketing/video-prompt.md; brand from design/mockups.html.
+   A 1920×1080 stage scaled to the window. Everything is drawn from the time t (render(t)),
+   so the video can be paused, scrubbed and recorded frame by frame. */
+:root{
+  --paper:#fbfaf7; --ink:#1b1d22; --muted:#5d6370; --line:#e4e0d8;
+  --accent:#d9822b; --accent-soft:#fbead6; --teal:#2f7d74; --teal-soft:#dcefec;
+  --ed-bg:#1e1f24; --ed-gutter:#17181c; --ed-line:#2a2c33; --ed-text:#d6d8de; --ed-dim:#6b7080;
+  --lens:#e9a55c; --tint:rgba(217,130,43,.13);
+  --kw:#c792ea; --fn:#82aaff; --num:#f78c6c;
+  --sans:Inter,"Helvetica Neue",Arial,sans-serif;
+  --mono:"JetBrains Mono","DejaVu Sans Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0c0d10;overflow:hidden}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:1920px;height:1080px;flex:none;background:#111216;overflow:hidden;
+  font-family:var(--sans);color:var(--ed-text);transform-origin:center}
+
+/* editor window */
+#editor{position:absolute;left:120px;top:56px;width:1680px;height:800px;background:var(--ed-bg);
+  border:1px solid var(--ed-line);border-radius:18px;overflow:hidden;box-shadow:0 40px 90px -40px rgba(0,0,0,.8);
+  transform-origin:left center}
+.tabs{height:52px;display:flex;align-items:center;gap:10px;padding:0 20px;background:var(--ed-gutter);border-bottom:1px solid var(--ed-line);
+  font-family:var(--mono);font-size:20px;color:var(--ed-dim)}
+.tabs i{width:13px;height:13px;border-radius:50%;background:#3a3d46;display:block}
+.tabs b{margin-left:14px;font-weight:500;color:var(--ed-text);background:var(--ed-bg);padding:8px 18px;border-radius:9px 9px 0 0;align-self:flex-end}
+.body{position:absolute;top:53px;bottom:44px;left:0;right:0;display:flex}
+.code{flex:1;min-width:0;padding-top:28px;font-family:var(--mono);font-size:32px;line-height:56px}
+.row{display:grid;grid-template-columns:96px 1fr;position:relative}
+.row .g{color:var(--ed-dim);text-align:right;padding-right:26px;position:relative;user-select:none}
+.row .c{white-space:pre;padding-left:12px}
+.row.tinted{background:var(--tint)}
+.marker{position:absolute;left:14px;top:50%;width:30px;height:30px;margin-top:-15px;border-radius:50%;background:var(--accent);color:#fff;
+  font:800 19px/30px var(--sans);text-align:center}
+.lensrow{overflow:hidden;height:0}
+.lensrow .c{font-family:var(--sans);font-size:22px;color:var(--lens);line-height:44px}
+.kw{color:var(--kw)} .fn{color:var(--fn)} .num{color:var(--num)}
+.u{text-decoration:underline wavy transparent;text-decoration-thickness:3px;text-underline-offset:10px}
+.cursor{display:inline-block;width:3px;height:40px;background:#e8e9ed;vertical-align:-8px;margin-left:2px}
+.status{position:absolute;left:0;right:0;bottom:0;height:44px;background:#2d5f59;color:#eaf4f2;display:flex;align-items:center;justify-content:flex-end;
+  gap:28px;padding:0 20px;font-size:19px}
+.status .dim{opacity:.7}
+.status .item{padding:3px 12px;border-radius:4px}
+.status .item.warn{background:#b8661c;color:#fff}
+
+/* side panel */
+#panel{position:absolute;top:0;right:0;bottom:0;width:620px;background:#23252b;border-left:1px solid #33363e;
+  padding:22px 24px;display:flex;flex-direction:column;gap:16px;font-size:23px;line-height:1.42}
+.ph{display:flex;align-items:center;justify-content:space-between;font-size:16px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#9aa0ad}
+.ph .who{display:flex;align-items:center;gap:10px}
+.ph .pip{width:40px;height:44px}
+/* The conversation starts at the top; once it fills the panel it scrolls, like a chat, so the newest message stays above the answer box. */
+.thread{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:14px}
+.msg{border-radius:10px;padding:14px 18px;opacity:0;flex:none}
+.msg small{display:block;font-size:14px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;opacity:.75;margin-bottom:4px}
+.msg.ai{background:#2f3139;color:#e8e9ed;border-left:4px solid var(--accent)}
+.msg.me{background:var(--teal);color:#eef7f5;align-self:flex-end;max-width:85%}
+.msg.hint{background:#3a3326;color:#f3e2c4;border-left:4px dashed var(--accent)}
+.msg.ok{background:#25402f;color:#dff3e4;border-left:4px solid #5cc27a}
+.msg code,.answer code{font-family:var(--mono);font-size:.9em;background:rgba(255,255,255,.08);padding:0 5px;border-radius:4px}
+.answer{flex:none;border:1px solid #3c3f48;border-radius:10px;padding:12px 16px;color:#7d8290;display:flex;justify-content:space-between;align-items:center;min-height:56px}
+.answer .typed{color:#e8e9ed}
+
+/* captions and scenes */
+#caption{position:absolute;left:0;right:0;top:884px;height:150px;display:flex;align-items:center;justify-content:center;text-align:center;
+  font-size:58px;font-weight:800;letter-spacing:-.02em;color:#f4f2ee;opacity:0}
+#caption.small{font-size:44px;font-weight:700}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none}
+#logo{background:rgba(17,18,22,.82);flex-direction:column;gap:18px}
+#logo .pip{width:300px;height:330px}
+#logo h1{margin:0;font-size:150px;font-weight:800;letter-spacing:-.04em;color:#f4f2ee;line-height:1}
+#logo p{margin:0;font-size:46px;color:#c9ccd4;font-weight:500}
+#side{left:auto;right:110px;width:820px;inset:auto 110px auto auto;top:0;bottom:0;flex-direction:column;align-items:flex-start;gap:44px}
+.point{display:grid;grid-template-columns:34px 1fr;gap:24px;align-items:baseline;font-size:52px;font-weight:700;letter-spacing:-.015em;color:#f4f2ee;line-height:1.18;opacity:0}
+.point::before{content:"";width:22px;height:22px;border-radius:6px;background:var(--accent);transform:translateY(-6px)}
+.point.teal::before{background:var(--teal)}
+#endcard{background:var(--paper);color:var(--ink);flex-direction:column;gap:12px;text-align:center}
+#endcard .pip{width:240px;height:264px}
+#endcard h1{margin:0;font-size:150px;font-weight:800;letter-spacing:-.04em;line-height:1}
+#endcard .tag{font-size:56px;font-weight:700;letter-spacing:-.015em;margin-top:6px}
+#endcard .meta{font-size:30px;color:var(--muted);margin-top:24px}
+#endcard .meta b{color:var(--ink);font-weight:600}
+
+/* Pip, from design/pip-animation.html (unchanged) */
+.pip svg{width:100%;height:100%;overflow:visible;display:block}
+.owlbody{transform-box:fill-box;transform-origin:50% 100%}
+.idle .owlbody,.think .owlbody,.hint .owlbody{animation:sway 3s ease-in-out infinite}
+.eyes{transform-box:fill-box;transform-origin:center;animation:blink 4s infinite}
+.yay .eyes,.snooze .eyes{animation:none}
+.idle .pupil{animation:look 5s ease-in-out infinite}
+.ask .owlbody{animation:tilt .5s cubic-bezier(.3,1.6,.5,1) both}
+.qbubble{transform-box:fill-box;transform-origin:0 100%;animation:pop .45s .15s cubic-bezier(.3,1.7,.5,1) both}
+.dots circle{animation:dot 1.2s infinite} .dots circle:nth-child(2){animation-delay:.2s} .dots circle:nth-child(3){animation-delay:.4s}
+.bulb{animation:flick 1.6s infinite}
+.yay .owlbody{animation:hop .6s ease-out 2}
+.wingL,.wingR{transform-box:fill-box} .yay .wingL{transform-origin:100% 100%;animation:flapL .3s 4 alternate} .yay .wingR{transform-origin:0 100%;animation:flapR .3s 4 alternate}
+.spark path{transform-box:fill-box;transform-origin:center;animation:twinkle .8s infinite alternate}
+.snooze .owlbody{animation:breathe 3.5s ease-in-out infinite}
+.zzz text{animation:float 2.4s infinite} .zzz text:nth-child(2){animation-delay:.4s} .zzz text:nth-child(3){animation-delay:.8s}
+@keyframes sway{50%{transform:rotate(2deg) translateY(-2px)}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes look{0%,40%{transform:translateX(-9px)}55%,90%{transform:translateX(0)}}
+@keyframes tilt{from{transform:rotate(0)}to{transform:rotate(-8deg)}}
+@keyframes pop{from{transform:scale(0);opacity:0}to{transform:scale(1);opacity:1}}
+@keyframes dot{0%,100%{opacity:.2}50%{opacity:1}}
+@keyframes flick{0%,100%{opacity:1}45%{opacity:.55}50%{opacity:1}55%{opacity:.7}}
+@keyframes hop{30%{transform:translateY(-22px)}60%{transform:translateY(0) scaleY(.94)}}
+@keyframes flapL{to{transform:rotate(18deg)}} @keyframes flapR{to{transform:rotate(-18deg)}}
+@keyframes twinkle{from{transform:scale(.6);opacity:.4}to{transform:scale(1.15);opacity:1}}
+@keyframes breathe{50%{transform:scaleY(.97)}}
+@keyframes float{0%{opacity:0;transform:translateY(6px)}50%{opacity:1}100%{opacity:0;transform:translateY(-10px)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+
+/* controls (hidden with ?clean) */
+#controls{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;
+  background:rgba(20,21,26,.88);border:1px solid #33363e;border-radius:12px;padding:10px 14px;font:600 14px var(--sans);color:#e8e9ed;
+  transition:opacity .3s}
+#controls.hidden{opacity:0}
+#controls button{font:inherit;color:inherit;background:#33363e;border:0;border-radius:8px;padding:6px 12px;cursor:pointer}
+#controls button:focus-visible,#controls input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#controls input{width:340px;accent-color:var(--accent)}
+#controls span{font-variant-numeric:tabular-nums;color:#9aa0ad;min-width:84px}
+body.clean #controls{display:none}
+body.reduced .overlay,body.reduced .msg,body.reduced #caption,body.reduced .point{transition:opacity .4s}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage" aria-label="Ponder promotional video" role="img">
+
+  <div id="editor">
+    <div class="tabs"><i></i><i></i><i></i><b>stats.py</b></div>
+    <div class="body">
+      <div class="code" id="code"></div>
+      <aside id="panel">
+        <div class="ph"><span class="who"><span class="pip" id="panelPip"></span>Ponder</span><span>Session · just started</span></div>
+        <div class="thread">
+        <div class="msg ai" data-at="14.1"><small>Edge case · line 5</small>What happens when <code>average</code> is called with an empty list?</div>
+        <div class="msg me" data-at="21.6">It returns 0 because total is 0?</div>
+        <div class="msg ai" data-at="22.5"><small>Partly right</small>You’re right that <code>total</code> stays 0. Now trace line 5: what is <code>len(nums)</code>?</div>
+        <div class="msg hint" data-at="23.8"><small>Hint 1 of 3</small>Try evaluating <code>0 / 0</code> in your head.</div>
+        <div class="msg me" data-at="25.9">Oh, ZeroDivisionError!</div>
+        <div class="msg ok" data-at="26.4"><small>✓ Correct</small>Exactly. How should <code>average([])</code> behave instead? That’s your call.</div>
+        </div>
+        <div class="answer"><span id="answer">Type your answer…</span><span>⏎</span></div>
+      </aside>
+    </div>
+    <div class="status"><span class="dim">Python · Ln 5</span><span class="item" id="statusItem">🦉 Ponder · Medium</span></div>
+  </div>
+
+  <div id="caption"></div>
+
+  <div class="overlay" id="logo">
+    <div class="pip" id="logoPip"></div>
+    <h1>Ponder</h1>
+    <p>Questions about the code you write.</p>
+  </div>
+
+  <div class="overlay" id="side">
+    <div class="point" data-scene="6" data-at="28.7">It asks. You write the code.</div>
+    <div class="point" data-scene="6" data-at="30.1">Pasted it? It asks if you understand it.</div>
+    <div class="point" data-scene="6" data-at="31.5">Quiet by design: one question at a time.</div>
+    <div class="point teal" data-scene="7" data-at="34.3">Works with GitHub Copilot Free, or your own model, even a local one.</div>
+    <div class="point teal" data-scene="7" data-at="35.7">Secrets and files git ignores never leave your computer.</div>
+  </div>
+
+  <div class="overlay" id="endcard">
+    <div class="pip" id="endPip"></div>
+    <h1>Ponder</h1>
+    <div class="tag">Learn from the code you write.</div>
+    <div class="meta">For VS Code · In development · <b>github.com/Olti1947/ponder</b></div>
+  </div>
+</div></div>
+
+<div id="controls" role="group" aria-label="Video controls">
+  <button id="play" type="button">Pause</button>
+  <button id="restart" type="button">Restart</button>
+  <input id="scrub" type="range" min="0" max="42" step="0.01" value="0" aria-label="Position">
+  <span id="clock">0:00 / 0:42</span>
+</div>
+
+<script>
+const PIP = {"idle":"<svg class=\"\" viewBox=\"0 0 200 220\" xmlns=\"http://www.w3.org/2000/svg\">\n  <ellipse cx=\"100\" cy=\"208\" rx=\"52\" ry=\"7\" fill=\"#000\" opacity=\".08\" class=\"shadow\"/>\n  <g class=\"owlbody\" transform=\"rotate(0 100 140)\">\n    <path class=\"wingL\" d=\"M38 118 Q22 150 46 172 Q52 146 50 120 Z\" fill=\"#b86a1c\"/><path class=\"wingR\" d=\"M162 118 Q178 150 154 172 Q148 146 150 120 Z\" fill=\"#b86a1c\"/>\n    <path d=\"M58 52 L48 22 L80 44 Z\" fill=\"#d9822b\"/><path d=\"M142 52 L152 22 L120 44 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z\" fill=\"#fbead6\"/>\n    <g fill=\"#d9822b\" opacity=\".35\"><path d=\"M86 140 q6 6 12 0\"/><path d=\"M102 140 q6 6 12 0\"/><path d=\"M94 156 q6 6 12 0\"/><path d=\"M78 156 q6 6 12 0\" /><path d=\"M110 156 q6 6 12 0\"/><\/g>\n    <ellipse cx=\"100\" cy=\"88\" rx=\"50\" ry=\"34\" fill=\"#f6e3cb\"/>\n    <g class=\"eyes\"><circle cx=\"78\" cy=\"88\" r=\"17\" fill=\"#fff\"/><circle cx=\"122\" cy=\"88\" r=\"17\" fill=\"#fff\"/>\n        <circle cx=\"70\" cy=\"92\" r=\"8.5\" fill=\"#1b1d22\"/><circle cx=\"114\" cy=\"92\" r=\"8.5\" fill=\"#1b1d22\"/>\n        <circle cx=\"72\" cy=\"88\" r=\"2.6\" fill=\"#fff\"/><circle cx=\"116\" cy=\"88\" r=\"2.6\" fill=\"#fff\"/><\/g>\n    <ellipse cx=\"62\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/><ellipse cx=\"138\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/>\n    <path d=\"M92 104 L108 104 L100 117 Z\" fill=\"#f3b63f\"/>\n    <g fill=\"#f3b63f\"><ellipse cx=\"84\" cy=\"200\" rx=\"9\" ry=\"5\"/><ellipse cx=\"116\" cy=\"200\" rx=\"9\" ry=\"5\"/><\/g>\n  <\/g>\n  \n<\/svg>","think":"<svg class=\"\" viewBox=\"0 0 200 220\" xmlns=\"http://www.w3.org/2000/svg\">\n  <ellipse cx=\"100\" cy=\"208\" rx=\"52\" ry=\"7\" fill=\"#000\" opacity=\".08\" class=\"shadow\"/>\n  <g class=\"owlbody\" transform=\"rotate(0 100 140)\">\n    <path class=\"wingL\" d=\"M38 118 Q22 150 46 172 Q52 146 50 120 Z\" fill=\"#b86a1c\"/><path class=\"wingR\" d=\"M162 118 Q178 150 154 172 Q148 146 150 120 Z\" fill=\"#b86a1c\"/>\n    <path d=\"M58 52 L48 22 L80 44 Z\" fill=\"#d9822b\"/><path d=\"M142 52 L152 22 L120 44 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z\" fill=\"#fbead6\"/>\n    <g fill=\"#d9822b\" opacity=\".35\"><path d=\"M86 140 q6 6 12 0\"/><path d=\"M102 140 q6 6 12 0\"/><path d=\"M94 156 q6 6 12 0\"/><path d=\"M78 156 q6 6 12 0\" /><path d=\"M110 156 q6 6 12 0\"/><\/g>\n    <ellipse cx=\"100\" cy=\"88\" rx=\"50\" ry=\"34\" fill=\"#f6e3cb\"/>\n    <g class=\"eyes\"><circle cx=\"78\" cy=\"88\" r=\"17\" fill=\"#fff\"/><circle cx=\"122\" cy=\"88\" r=\"17\" fill=\"#fff\"/>\n        <circle cx=\"84\" cy=\"79\" r=\"8.5\" fill=\"#1b1d22\"/><circle cx=\"128\" cy=\"79\" r=\"8.5\" fill=\"#1b1d22\"/>\n        <circle cx=\"86\" cy=\"76\" r=\"2.6\" fill=\"#fff\"/><circle cx=\"130\" cy=\"76\" r=\"2.6\" fill=\"#fff\"/><\/g>\n    <ellipse cx=\"62\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/><ellipse cx=\"138\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/>\n    <path d=\"M92 104 L108 104 L100 117 Z\" fill=\"#f3b63f\"/>\n    <g fill=\"#f3b63f\"><ellipse cx=\"84\" cy=\"200\" rx=\"9\" ry=\"5\"/><ellipse cx=\"116\" cy=\"200\" rx=\"9\" ry=\"5\"/><\/g>\n  <\/g>\n  <g class=\"dots\" fill=\"#1b1d22\" opacity=\".55\"><circle cx=\"150\" cy=\"30\" r=\"5\"/><circle cx=\"166\" cy=\"22\" r=\"6\"/><circle cx=\"184\" cy=\"12\" r=\"7\"/><\/g>\n<\/svg>","ask":"<svg class=\"\" viewBox=\"0 0 200 220\" xmlns=\"http://www.w3.org/2000/svg\">\n  <ellipse cx=\"100\" cy=\"208\" rx=\"52\" ry=\"7\" fill=\"#000\" opacity=\".08\" class=\"shadow\"/>\n  <g class=\"owlbody\" transform=\"rotate(-8 100 140)\">\n    <path class=\"wingL\" d=\"M38 118 Q22 150 46 172 Q52 146 50 120 Z\" fill=\"#b86a1c\"/><path class=\"wingR\" d=\"M156 120 Q188 100 184 70 Q166 90 146 116 Z\" fill=\"#b86a1c\"/>\n    <path d=\"M58 52 L48 22 L80 44 Z\" fill=\"#d9822b\"/><path d=\"M142 52 L152 22 L120 44 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z\" fill=\"#fbead6\"/>\n    <g fill=\"#d9822b\" opacity=\".35\"><path d=\"M86 140 q6 6 12 0\"/><path d=\"M102 140 q6 6 12 0\"/><path d=\"M94 156 q6 6 12 0\"/><path d=\"M78 156 q6 6 12 0\" /><path d=\"M110 156 q6 6 12 0\"/><\/g>\n    <ellipse cx=\"100\" cy=\"88\" rx=\"50\" ry=\"34\" fill=\"#f6e3cb\"/>\n    <g class=\"eyes\"><circle cx=\"78\" cy=\"88\" r=\"17\" fill=\"#fff\"/><circle cx=\"122\" cy=\"88\" r=\"17\" fill=\"#fff\"/>\n        <circle class=\"pupil\" cx=\"81\" cy=\"90\" r=\"8.5\" fill=\"#1b1d22\"/><circle class=\"pupil\" cx=\"125\" cy=\"90\" r=\"8.5\" fill=\"#1b1d22\"/>\n        <circle cx=\"84\" cy=\"86\" r=\"2.6\" fill=\"#fff\"/><circle cx=\"128\" cy=\"86\" r=\"2.6\" fill=\"#fff\"/><\/g>\n    <ellipse cx=\"62\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/><ellipse cx=\"138\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/>\n    <path d=\"M92 104 L108 104 L100 117 Z\" fill=\"#f3b63f\"/>\n    <g fill=\"#f3b63f\"><ellipse cx=\"84\" cy=\"200\" rx=\"9\" ry=\"5\"/><ellipse cx=\"116\" cy=\"200\" rx=\"9\" ry=\"5\"/><\/g>\n  <\/g>\n  <g class=\"qbubble\"><circle cx=\"172\" cy=\"34\" r=\"24\" fill=\"#fff\" stroke=\"#d9822b\" stroke-width=\"3\"/><circle cx=\"150\" cy=\"56\" r=\"5\" fill=\"#fff\" stroke=\"#d9822b\" stroke-width=\"2.5\"/>\n<text x=\"172\" y=\"44\" font-family=\"Inter,sans-serif\" font-weight=\"800\" font-size=\"30\" text-anchor=\"middle\" fill=\"#d9822b\">?<\/text><\/g>\n<\/svg>","hint":"<svg class=\"\" viewBox=\"0 0 200 220\" xmlns=\"http://www.w3.org/2000/svg\">\n  <ellipse cx=\"100\" cy=\"208\" rx=\"52\" ry=\"7\" fill=\"#000\" opacity=\".08\" class=\"shadow\"/>\n  <g class=\"owlbody\" transform=\"rotate(0 100 140)\">\n    <path class=\"wingL\" d=\"M38 118 Q22 150 46 172 Q52 146 50 120 Z\" fill=\"#b86a1c\"/><path class=\"wingR\" d=\"M162 118 Q178 150 154 172 Q148 146 150 120 Z\" fill=\"#b86a1c\"/>\n    <path d=\"M58 52 L48 22 L80 44 Z\" fill=\"#d9822b\"/><path d=\"M142 52 L152 22 L120 44 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z\" fill=\"#fbead6\"/>\n    <g fill=\"#d9822b\" opacity=\".35\"><path d=\"M86 140 q6 6 12 0\"/><path d=\"M102 140 q6 6 12 0\"/><path d=\"M94 156 q6 6 12 0\"/><path d=\"M78 156 q6 6 12 0\" /><path d=\"M110 156 q6 6 12 0\"/><\/g>\n    <ellipse cx=\"100\" cy=\"88\" rx=\"50\" ry=\"34\" fill=\"#f6e3cb\"/>\n    <g class=\"eyes\"><circle cx=\"78\" cy=\"88\" r=\"17\" fill=\"#fff\"/><circle cx=\"122\" cy=\"88\" r=\"17\" fill=\"#fff\"/>\n        <circle class=\"pupil\" cx=\"81\" cy=\"90\" r=\"8.5\" fill=\"#1b1d22\"/><circle class=\"pupil\" cx=\"125\" cy=\"90\" r=\"8.5\" fill=\"#1b1d22\"/>\n        <circle cx=\"84\" cy=\"86\" r=\"2.6\" fill=\"#fff\"/><circle cx=\"128\" cy=\"86\" r=\"2.6\" fill=\"#fff\"/><\/g>\n    <ellipse cx=\"62\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/><ellipse cx=\"138\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/>\n    <path d=\"M92 104 L108 104 L100 117 Z\" fill=\"#f3b63f\"/>\n    <g fill=\"#f3b63f\"><ellipse cx=\"84\" cy=\"200\" rx=\"9\" ry=\"5\"/><ellipse cx=\"116\" cy=\"200\" rx=\"9\" ry=\"5\"/><\/g>\n  <\/g>\n  <g class=\"bulb\"><circle cx=\"174\" cy=\"40\" r=\"16\" fill=\"#ffe28a\" stroke=\"#f3b63f\" stroke-width=\"3\"/><rect x=\"166\" y=\"56\" width=\"16\" height=\"9\" rx=\"2\" fill=\"#9aa0ad\"/>\n<g stroke=\"#f3b63f\" stroke-width=\"3\" stroke-linecap=\"round\"><line x1=\"174\" y1=\"6\" x2=\"174\" y2=\"14\"/><line x1=\"146\" y1=\"20\" x2=\"152\" y2=\"26\"/><line x1=\"202\" y1=\"20\" x2=\"196\" y2=\"26\"/><\/g><\/g>\n<\/svg>","yay":"<svg class=\"\" viewBox=\"0 0 200 220\" xmlns=\"http://www.w3.org/2000/svg\">\n  <ellipse cx=\"100\" cy=\"208\" rx=\"52\" ry=\"7\" fill=\"#000\" opacity=\".08\" class=\"shadow\"/>\n  <g class=\"owlbody\" transform=\"rotate(0 100 140)\">\n    <path class=\"wingL\" d=\"M44 122 Q10 104 14 74 Q36 92 54 118 Z\" fill=\"#b86a1c\"/><path class=\"wingR\" d=\"M156 122 Q190 104 186 74 Q164 92 146 118 Z\" fill=\"#b86a1c\"/>\n    <path d=\"M58 52 L48 22 L80 44 Z\" fill=\"#d9822b\"/><path d=\"M142 52 L152 22 L120 44 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 36 C150 36 168 80 166 128 C164 178 136 200 100 200 C64 200 36 178 34 128 C32 80 50 36 100 36 Z\" fill=\"#d9822b\"/>\n    <path d=\"M100 104 C132 104 146 132 144 158 C142 184 124 194 100 194 C76 194 58 184 56 158 C54 132 68 104 100 104 Z\" fill=\"#fbead6\"/>\n    <g fill=\"#d9822b\" opacity=\".35\"><path d=\"M86 140 q6 6 12 0\"/><path d=\"M102 140 q6 6 12 0\"/><path d=\"M94 156 q6 6 12 0\"/><path d=\"M78 156 q6 6 12 0\" /><path d=\"M110 156 q6 6 12 0\"/><\/g>\n    <ellipse cx=\"100\" cy=\"88\" rx=\"50\" ry=\"34\" fill=\"#f6e3cb\"/>\n    <g class=\"eyes\" fill=\"none\" stroke=\"#1b1d22\" stroke-width=\"5\" stroke-linecap=\"round\">\n        <path d=\"M66 92 Q78 76 90 92\"/><path d=\"M110 92 Q122 76 134 92\"/><\/g>\n    <ellipse cx=\"62\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/><ellipse cx=\"138\" cy=\"108\" rx=\"8\" ry=\"4.5\" fill=\"#f29a8a\" opacity=\".7\"/>\n    <path d=\"M92 104 L108 104 L100 117 Z\" fill=\"#f3b63f\"/>\n    <g fill=\"#f3b63f\"><ellipse cx=\"84\" cy=\"200\" rx=\"9\" ry=\"5\"/><ellipse cx=\"116\" cy=\"200\" rx=\"9\" ry=\"5\"/><\/g>\n  <\/g>\n  <g class=\"spark\" fill=\"#f3b63f\"><path d=\"M20 30 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z\"/><path d=\"M178 20 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3z\"/><path d=\"M186 92 l2.5 6 6 2.5 -6 2.5 -2.5 6 -2.5 -6 -6 -2.5 6 -2.5z\"/><\/g>\n<\/svg>"};
+const D = 42; // seconds, then it loops
+const $ = (id) => document.getElementById(id);
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2); // ≈ cubic-bezier(.4,0,.2,1)
+/** 0→1 over `dur` seconds from `at`, eased. */
+const p = (t, at, dur = .45) => ease(clamp((t - at) / dur));
+/** Visible from `a` to `b`, fading in and out over `f` seconds. */
+const win = (t, a, b, f = .4) => Math.min(p(t, a, f), 1 - p(t, b - f, f));
+
+// ---- the code, typed like a chatbot paste (35 ms per character) ----
+const LINES = [
+  [['kw','def'],[' ',' '],['fn','average'],['','(nums):']],
+  [['','    total = '],['num','0']],
+  [['','    '],['kw','for'],['',' n '],['kw','in'],['',' nums:']],
+  [['','    total += n']],
+  [['','    '],['kw','return'],['',' '],['u','total / '],['u fn','len'],['u','(nums)']],
+  [], [],
+];
+const TYPE_AT = .35, TYPE_MS = 35;
+const esc = (s) => s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function codeRows(t) {
+  let n = Math.floor(((t - TYPE_AT) * 1000) / TYPE_MS); // characters typed so far
+  let cursorAt = -1;
+  const rows = LINES.map((tokens, i) => {
+    let html = '';
+    for (const [cls, text] of tokens) {
+      if (n <= 0) break;
+      const part = text.slice(0, n);
+      n -= part.length;
+      html += cls ? `<span class="${cls}">${esc(part)}</span>` : esc(part);
+    }
+    const len = tokens.reduce((s, [, x]) => s + x.length, 0);
+    if (cursorAt < 0 && (n < 0 || (n === 0 && len > 0))) cursorAt = i;
+    if (n > 0) n -= 1; // the newline
+    return html;
+  });
+  return { rows, cursorAt: cursorAt < 0 ? 4 : cursorAt };
+}
+
+// ---- Pip: swap the SVG only when the state changes, so its CSS animation plays once ----
+const pipState = new Map();
+function setPip(el, state) {
+  if (pipState.get(el) === state) return;
+  pipState.set(el, state);
+  el.className = `pip ${state}`;
+  el.innerHTML = PIP[state];
+}
+
+// ---- captions ----
+const CAPTIONS = [
+  [0.3, 3.9, 'AI can write your code.', ''],
+  [4.1, 6.9, 'Can you explain it?', ''],
+  [14.6, 18.9, 'It waits until you pause. Then it asks one question.', 'small'],
+  [19.4, 27.9, 'Hints, not answers.', ''],
+];
+
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reduced) document.body.classList.add('reduced');
+/** With reduced motion, each scene is shown as one still frame: its finished state. */
+const KEYFRAMES = [3.9, 6.9, 10.6, 18.8, 27.8, 33.8, 37.8, 41.2];
+const SCENE_START = [0, 4, 7, 11, 19, 28, 34, 38];
+
+function render(T) {
+  let t = T;
+  if (reduced) { let i = SCENE_START.length - 1; while (SCENE_START[i] > T) i--; t = KEYFRAMES[i]; }
+
+  // Under the end card the editor goes back to its first frame, so the loop is seamless.
+  const et = t >= 38.6 ? 0 : t;
+
+  // editor: code, cursor, marker, tint, underline, CodeLens
+  const { rows, cursorAt } = codeRows(et);
+  const typing = et < TYPE_AT + 4;
+  const blinkOn = Math.floor(et * 2) % 2 === 0;
+  const qAt = 11.4;
+  const lensH = 44 * p(et, 12.6, .5);
+  let html = '';
+  rows.forEach((r, i) => {
+    if (i === 4) html += `<div class="row lensrow" style="height:${lensH}px;opacity:${p(et, 12.7, .4)}"><div class="g"></div><div class="c">🦉 Ponder has a question · Edge case</div></div>`;
+    const marker = i === 4 && et >= qAt ? `<span class="marker" style="transform:scale(${Math.min(1.12, 1.25 * p(et, qAt, .25)) - .12 * p(et, qAt + .25, .15)})">?</span>` : '';
+    const cursor = i === cursorAt && et < 11 && (typing || blinkOn) ? '<span class="cursor"></span>' : '';
+    const tint = i === 4 && et >= qAt ? ' tinted' : '';
+    html += `<div class="row${tint}"><div class="g">${marker}${i + 1}</div><div class="c">${r}${cursor}</div></div>`;
+  });
+  $('code').innerHTML = html;
+  const ul = p(et, 12.0, .4);
+  document.querySelectorAll('.u').forEach((u) => (u.style.textDecorationColor = `rgba(233,165,92,${ul})`));
+
+  // status bar
+  const item = $('statusItem');
+  const one = et >= 13.2;
+  item.textContent = one ? '🦉 Ponder · 1 question' : '🦉 Ponder · Medium';
+  item.classList.toggle('warn', one);
+
+  // side panel slides in, messages arrive one at a time
+  $('panel').style.transform = `translateX(${100 * (1 - p(et, 13.8, .55))}%)`;
+  document.querySelectorAll('#panel .msg').forEach((m) => {
+    const k = p(et, +m.dataset.at, .4);
+    // Not arrived yet: takes no space, so the chat fills from the bottom.
+    m.style.display = et >= +m.dataset.at ? '' : 'none';
+    m.style.opacity = k;
+    m.style.transform = `translateY(${12 * (1 - k)}px)`;
+  });
+  const thread = document.querySelector('.thread');
+  thread.scrollTop = thread.scrollHeight;
+  setPip($('panelPip'), et >= 26.4 ? 'yay' : et >= 23.8 ? 'hint' : et >= 19 ? 'think' : 'ask');
+  // the learner types their answers (70 ms per character) before each is sent
+  const typed = (text, at) => text.slice(0, Math.floor(((et - at) * 1000) / 70));
+  const a1 = 'It returns 0 because total is 0?', a2 = 'Oh, ZeroDivisionError!';
+  const box = $('answer');
+  if (et >= 19.2 && et < 21.6) { box.className = 'typed'; box.textContent = typed(a1, 19.2); }
+  else if (et >= 24.3 && et < 25.9) { box.className = 'typed'; box.textContent = typed(a2, 24.3); }
+  else { box.className = ''; box.textContent = 'Type your answer…'; }
+
+  // scene 3: logo over the dimmed editor
+  const logo = win(t, 7.1, 10.9, .5);
+  $('logo').style.opacity = logo;
+  if (logo > 0) setPip($('logoPip'), 'ask'); else pipState.delete($('logoPip'));
+
+  // scenes 6–7: the editor shrinks to the left, the promises appear on the right
+  const shrink = t < 38.6 ? win(t, 28.0, 38.6, .6) : 0;
+  $('editor').style.transform = `translateX(${-40 * shrink}px) scale(${1 - .5 * shrink})`;
+  $('side').style.opacity = 1;
+  document.querySelectorAll('.point').forEach((pt) => {
+    const end = pt.dataset.scene === '6' ? 34 : 38;
+    const k = win(t, +pt.dataset.at, end, .45);
+    pt.style.opacity = k;
+    pt.style.transform = `translateX(${24 * (1 - Math.min(1, p(t, +pt.dataset.at, .45)))}px)`;
+    pt.style.display = t >= +pt.dataset.at - .5 && t < end + .1 ? '' : 'none';
+  });
+
+  // scene 8: end card, then a fade back to the first frame
+  const end = win(t, 38.0, D + .4, .6) * (1 - p(t, D - .6, .6));
+  $('endcard').style.opacity = end;
+  if (end > 0) setPip($('endPip'), 'idle'); else pipState.delete($('endPip'));
+
+  // captions
+  const cap = $('caption');
+  const c = CAPTIONS.find(([a, b]) => t >= a - .1 && t < b + .1);
+  if (c) { if (cap.textContent !== c[2]) { cap.textContent = c[2]; cap.className = c[3]; } cap.style.opacity = win(t, c[0], c[1], .4); }
+  else cap.style.opacity = 0;
+}
+
+// ---- playback ----
+let t = 0, playing = true, last = performance.now();
+const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+function frame(now) {
+  if (playing) { t += (now - last) / 1000; if (t >= D) t -= D; }
+  last = now;
+  render(t);
+  $('scrub').value = t;
+  $('clock').textContent = `${fmt(t)} / ${fmt(D)}`;
+  requestAnimationFrame(frame);
+}
+function setPlaying(v) { playing = v; $('play').textContent = v ? 'Pause' : 'Play'; }
+$('play').onclick = () => setPlaying(!playing);
+$('restart').onclick = () => { t = 0; setPlaying(true); };
+$('scrub').oninput = (e) => { t = +e.target.value; };
+addEventListener('keydown', (e) => {
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  if (e.key === 'r' || e.key === 'R') { t = 0; setPlaying(true); }
+});
+let idle;
+addEventListener('mousemove', () => {
+  $('controls').classList.remove('hidden');
+  clearTimeout(idle);
+  idle = setTimeout(() => $('controls').classList.add('hidden'), 2000);
+});
+idle = setTimeout(() => $('controls').classList.add('hidden'), 2000);
+if (new URLSearchParams(location.search).has('clean')) document.body.classList.add('clean');
+// "?t=12.5&pause" opens at that moment, paused (for checking a frame).
+const q = new URLSearchParams(location.search);
+if (q.has('t')) t = +q.get('t') || 0;
+if (q.has('pause')) setPlaying(false);
+
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  $('stage').style.transform = `scale(${s})`;
+}
+addEventListener('resize', fit);
+fit();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
