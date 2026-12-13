@@ -24,7 +24,7 @@ Existing tools (Copilot, Cursor, Claude Code) either generate code or answer onl
    - *"You compare strings with `==` on line 14 — what does `==` compare for objects in Java?"*
    - *"This function now does parsing and saving. Would you split it? Why or why not?"*
 5. The user can:
-   - **Answer** in a reply box → Ponder evaluates the answer and responds (confirms, corrects, or asks a follow-up — Socratic style, at most 3 answers per question). A correct answer, or the third answer, ends the exchange: the question leaves the editor and the conversation stays in the panel until the next question. An answer that can't be checked (no model, a failed call, an unusable reply) says so and doesn't count; the learner can send it again. If the third answer still isn't right, Ponder adds **📚 Worth reviewing**: one sentence from the model on what to read up on (no URLs; a sentence with one is dropped), or the concept if it gave none, and links Ponder builds itself from the concept and the language: the official documentation's search (Python, MDN, TypeScript, Java, C#, cppreference, Go, Rust, PHP, Kotlin, Swift, Ruby) and a DuckDuckGo search. Only the concept and the language go into the links, never the code or the answer; the panel opens a link in the browser only if it is one Ponder built.
+   - **Answer** in a reply box → Ponder evaluates the answer and responds (confirms, corrects, or asks a follow-up — Socratic style, at most 3 answers per question). A correct answer, or the third answer, ends the exchange: the question leaves the editor and the conversation stays in the panel until the next question. An answer that can't be checked (no model, a failed call, an unusable reply) says so and doesn't count; the learner can send it again. When the exchange is over, the panel ends with **Back to the code** (focuses the question's file and closes the area the panel is in) and **Ask me another**. If the third answer still isn't right, Ponder adds **📚 Worth reviewing**: one sentence from the model on what to read up on (no URLs; a sentence with one is dropped), or the concept if it gave none, and links Ponder builds itself from the concept and the language: the official documentation's search (Python, MDN, TypeScript, Java, C#, cppreference, Go, Rust, PHP, Kotlin, Swift, Ruby) and a DuckDuckGo search. Only the concept and the language go into the links, never the code or the answer; the panel opens a link in the browser only if it is one Ponder built.
    - **Ask for a hint** → progressively stronger hints (hint 1: nudge, hint 2: concept name, hint 3: point at exact issue). They come with the question, so a hint needs no model call. Never a full code solution unless the user turns on `ponder.allowFullSolutions`; then only the feedback on their last answer may show the fix, in one line.
    - **Disagree** with an assessment ("I disagree") → the result is marked `disputed`.
    - **Dismiss** ("not now") or **mute** that type of question ("stop asking about naming").
@@ -126,10 +126,18 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 
   | Field | Example | Why |
   |---|---|---|
-  | `concept` | `bounds checking` | What comprehension is measured against |
+  | `area` | `state` | Broad area from a fixed list of 21 (`src/tutor/areas.ts`), so every result groups, even on unlisted topics |
+  | `concept` | `mutable default arguments` | What comprehension is measured against (free text until the concept taxonomy, #32) |
+  | `detail` | `default list shared across calls` | What exactly; **stays on this computer**, never shared with a teacher, since free text can pick up names from the code |
   | `category` | `edge_case` | Groups results by learning goal (§4) |
+  | `severity` | `info` / `warning` | `warning`: the question was about a likely bug in their own code |
+  | `trigger` | `auto` / `offer` / `asked` | Asking for questions shows initiative |
   | `result` | `yes` / `partly` / `no` / `dismissed` | The comprehension signal, from `answerEvaluator` |
+  | `firstResult` | `partly` | What they understood before any follow-up |
+  | `answers` | `0`–`3` | How many tries it took |
   | `hints` | `0`–`3` | How much help it took |
+  | `reviewSuggested` | `true` / `false` | Out of answers: Ponder suggested what to review |
+  | `fixedAfter` | `true` / `false` | They changed the question's lines while answering or within 30 min after: most likely they fixed it |
   | `pasted` | `true` / `false` | Whether the question was about code they didn't type |
   | `language`, `week` | `python`, `2027-W05` | Trends, without exact times |
   | `disputed` | `true` / `false` | The learner marked the assessment "I disagree" |

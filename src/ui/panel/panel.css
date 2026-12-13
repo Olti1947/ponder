@@ -65,6 +65,14 @@ body {
   color: var(--muted); font-style: italic;
   border: 1px dashed var(--line);
 }
+.done {
+  margin-top: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.done p { margin: 0; color: var(--muted); }
 .confirm {
   display: flex; flex-direction: column; gap: 8px;
   padding: 8px 10px; border-radius: 6px;

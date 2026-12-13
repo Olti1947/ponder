@@ -2,13 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { buildRecord, isoWeek, parseStoredResults, RESULTS_VERSION, ResultRecord } from '../../src/tutor/resultRecord';
 
 const record: ResultRecord = {
+  area: 'errors',
   concept: 'bounds checking',
+  detail: 'index past the end',
   category: 'edge_case',
+  severity: 'warning',
+  trigger: 'auto',
   result: 'partly',
+  firstResult: 'no',
+  answers: 2,
   hints: 1,
+  reviewSuggested: false,
+  fixedAfter: false,
   pasted: false,
   language: 'python',
   week: '2026-W50',
+  disputed: false,
+};
+
+const input = {
+  question: { concept: 'bounds checking', category: 'edge_case' as const, area: 'errors' as const, detail: 'index past the end', severity: 'warning' as const },
+  trigger: 'auto' as const,
+  result: 'partly' as const,
+  firstResult: 'no' as const,
+  answers: 2,
+  hints: 1,
+  reviewSuggested: false,
+  pasted: false,
+  language: 'python',
   disputed: false,
 };
 
@@ -34,17 +55,16 @@ describe('buildRecord', () => {
   const at = new Date(Date.UTC(2026, 11, 13, 10));
 
   it('keeps the result, how much help it took, and when as a week', () => {
-    expect(
-      buildRecord({
-        question: { concept: 'bounds checking', category: 'edge_case' },
-        result: 'partly',
-        hints: 1,
-        pasted: false,
-        language: 'python',
-        disputed: false,
-        at,
-      }),
-    ).toEqual(record);
+    expect(buildRecord({ ...input, at })).toEqual(record);
+  });
+
+  it('starts with fixedAfter false: it is set later, if the learner changes the lines', () => {
+    expect(buildRecord({ ...input, at }).fixedAfter).toBe(false);
+  });
+
+  it('keeps the answer count between 0 and 3', () => {
+    expect(buildRecord({ ...input, answers: 7, at }).answers).toBe(3);
+    expect(buildRecord({ ...input, answers: -2, at }).answers).toBe(0);
   });
 
   it('never keeps the answer, the code or the question text, whatever it is handed', () => {
@@ -53,6 +73,8 @@ describe('buildRecord', () => {
       question: {
         concept: 'empty input',
         category: 'bug',
+        area: 'errors',
+        detail: 'empty list',
         question: `What does ${SECRET[2]} do?`,
         hints: [SECRET[4]],
         anchor: { startLine: 1, endLine: 2 },
@@ -63,7 +85,11 @@ describe('buildRecord', () => {
       feedback: SECRET[3],
       path: SECRET[5],
       turns: [{ kind: 'answer', text: SECRET[0] }],
+      trigger: 'asked',
       result: 'no',
+      firstResult: 'no',
+      answers: 3,
+      reviewSuggested: true,
       hints: 2,
       pasted: true,
       language: 'typescript',
@@ -73,28 +99,36 @@ describe('buildRecord', () => {
     const stored = JSON.stringify(buildRecord(handedEverything as unknown as Parameters<typeof buildRecord>[0]));
     for (const s of SECRET) expect(stored).not.toContain(s);
     expect(Object.keys(JSON.parse(stored)).sort()).toEqual(
-      ['category', 'concept', 'disputed', 'hints', 'language', 'pasted', 'result', 'week'].sort(),
+      [
+        'answers',
+        'area',
+        'category',
+        'concept',
+        'detail',
+        'disputed',
+        'firstResult',
+        'fixedAfter',
+        'hints',
+        'language',
+        'pasted',
+        'result',
+        'reviewSuggested',
+        'severity',
+        'trigger',
+        'week',
+      ].sort(),
     );
   });
 
   it('keeps the concept short and the language a plain ID', () => {
-    const r = buildRecord({
-      question: { concept: '  x'.repeat(40), category: 'concept' },
-      result: 'yes',
-      hints: 0,
-      pasted: false,
-      language: 'not a language id; rm -rf',
-      disputed: false,
-      at,
-    });
+    const r = buildRecord({ ...input, question: { ...input.question, concept: '  x'.repeat(40) }, language: 'not a language id; rm -rf', at });
     expect(r.concept.length).toBeLessThanOrEqual(60);
     expect(r.language).toBe('unknown');
   });
 
   it('keeps the hint count between 0 and 3', () => {
-    const base = { question: { concept: 'c', category: 'bug' as const }, result: 'no' as const, pasted: false, language: 'go', disputed: false, at };
-    expect(buildRecord({ ...base, hints: 9 }).hints).toBe(3);
-    expect(buildRecord({ ...base, hints: -1 }).hints).toBe(0);
+    expect(buildRecord({ ...input, hints: 9, at }).hints).toBe(3);
+    expect(buildRecord({ ...input, hints: -1, at }).hints).toBe(0);
   });
 });
 

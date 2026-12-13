@@ -11,6 +11,8 @@ const q: Question = {
   severity: 'info',
   hints: ['a', 'b', 'c'],
   concept: 'empty input',
+  area: 'errors',
+  detail: '',
 };
 
 describe('panelState', () => {
@@ -83,6 +85,23 @@ describe('panelState', () => {
     expect(s.messages).toHaveLength(3);
   });
 
+  it('ends with a way back to the code: after a correct answer', () => {
+    const ex = evaluated(answer(startExchange(q.hints), 'x')!, { correct: 'yes', feedback: 'Yes.' });
+    expect(panelState(open(ex, false), 0).ended).toBe('correct');
+  });
+
+  it('ends with a way back to the code: after running out of answers', () => {
+    let ex = startExchange(q.hints);
+    for (const a of ['a', 'b', 'c']) ex = evaluated(answer(ex, a)!, { correct: 'no', feedback: 'No.' });
+    expect(panelState(open(ex, false), 0).ended).toBe('review');
+  });
+
+  it('has no ending while the exchange is open', () => {
+    const ex = evaluated(answer(startExchange(q.hints), 'x')!, { correct: 'no', feedback: 'No.' });
+    expect(panelState(open(ex), 0).ended).toBeUndefined();
+    expect(panelState(undefined, 0).ended).toBeUndefined();
+  });
+
   it('offers "I disagree" after an assessment, and shows when it was marked', () => {
     const ex = evaluated(answer(startExchange(q.hints), 'x')!, { correct: 'no', feedback: 'No.' });
     expect(panelState(open(ex), 0).dispute).toBe('offer');
@@ -98,7 +117,7 @@ describe('panelState', () => {
 
 describe('parseFromPanel: only exact shapes from the panel are acted on', () => {
   it('accepts the known messages', () => {
-    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree', 'confirmClose', 'cancelClose'] as const) {
+    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree', 'confirmClose', 'cancelClose', 'backToCode', 'askAnother'] as const) {
       expect(parseFromPanel({ type, extra: 'ignored' })).toEqual({ type });
     }
     expect(parseFromPanel({ type: 'answer', text: '  It returns 0  ' })).toEqual({ type: 'answer', text: 'It returns 0' });

@@ -17,6 +17,7 @@ const conversation: PanelState = {
   checking: false,
   hintsLeft: 0,
   dispute: 'offer',
+  ended: 'correct',
   messages: [
     { kind: 'ai', label: 'Edge case · line 5', text: 'What happens when `average` is called with an empty list?' },
     { kind: 'me', text: 'It returns 0 because total is 0?' },
@@ -36,7 +37,7 @@ const conversation: PanelState = {
 };
 
 /** A new question: Show in code, Hint, Not now and the answer box. */
-const questionOnly: PanelState = { ...conversation, hasQuestion: true, canAnswer: true, hintsLeft: 3, dispute: undefined, messages: conversation.messages.slice(0, 1) };
+const questionOnly: PanelState = { ...conversation, hasQuestion: true, canAnswer: true, hintsLeft: 3, dispute: undefined, ended: undefined, messages: conversation.messages.slice(0, 1) };
 /** An answer is being checked. */
 const checking: PanelState = { ...questionOnly, checking: true, messages: conversation.messages.slice(0, 2) };
 /** Partly right, with a follow-up and a hint; still open. */
@@ -64,6 +65,7 @@ const failed: PanelState = {
 /** Three answers, none correct: what to review, with Ponder's links. */
 const outOfAnswers: PanelState = {
   ...conversation,
+  ended: 'review',
   messages: [
     { kind: 'ai', label: 'Bug · line 1', text: 'What happens to `roster` when you call `add_student` a second time without passing a list?' },
     { kind: 'me', text: "I don't know" },

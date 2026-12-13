@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Trigger } from '../tutor/resultRecord';
 import { Question } from '../llm/prompts';
 import { AskedQuestion } from '../tutor/questionEngine';
 import { codeLensTitle, codeLensTooltip, Edit, followEdits, hoverMarkdown, LineSpan, OFFER_TITLE } from '../tutor/questionState';
@@ -24,6 +25,7 @@ interface Shown {
   /** Those lines' text when the question was asked, to notice when they change. */
   spanText: string[];
   pasted: boolean;
+  trigger: Trigger;
 }
 
 /** The waiting question and where its lines are now. */
@@ -35,6 +37,9 @@ export interface CurrentQuestion {
   /** Its current first line, 1-based. */
   line: number;
   pasted: boolean;
+  trigger: Trigger;
+  /** Those lines' text when the question was asked. */
+  spanText: readonly string[];
 }
 
 /**
@@ -138,6 +143,9 @@ export class QuestionPresenter implements vscode.Disposable {
     this.lensesChanged.fire();
   }
 
+  /** The last question went away because the lines it was about changed. */
+  lastClearedByEdit = false;
+
   /** A question is waiting. */
   get waiting(): boolean {
     return this.shown !== undefined;
@@ -153,16 +161,18 @@ export class QuestionPresenter implements vscode.Disposable {
         span: { startLine: s.span.start + 1, endLine: s.span.end + 1 },
         line: s.span.start + 1,
         pasted: s.pasted,
+        trigger: s.trigger,
+        spanText: s.spanText,
       }
     );
   }
 
-  private show({ question, doc, text, pasted }: AskedQuestion): void {
+  private show({ question, doc, text, pasted, trigger }: AskedQuestion): void {
     const span = { start: question.anchor.startLine - 1, end: question.anchor.endLine - 1 };
     // One question at a time: a new one replaces the old.
     clearTimeout(this.closing?.timer);
     this.closing = undefined;
-    this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1), pasted };
+    this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1), pasted, trigger };
     this.paint();
     this.lensesChanged.fire();
     this.waitingChanged.fire();
@@ -202,7 +212,9 @@ export class QuestionPresenter implements vscode.Disposable {
     }));
     const next = followEdits(this.shown.span, this.shown.spanText, edits, e.document.getText().split('\n'));
     if (next === 'stale') {
+      this.lastClearedByEdit = true;
       this.clear('the lines it was about changed');
+      this.lastClearedByEdit = false;
       return;
     }
     if (next.start !== this.shown.span.start || next.end !== this.shown.span.end) {

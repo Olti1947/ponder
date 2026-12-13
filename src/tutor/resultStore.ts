@@ -27,15 +27,19 @@ export class ResultStore {
     return record;
   }
 
-  /** "I disagree" on a stored record. A record that is gone (reset, or pushed out) is left alone. */
-  async markDisputed(record: ResultRecord): Promise<void> {
+  /**
+   * Changes a stored record ("I disagree", fixed afterwards). Returns the record as stored now,
+   * or `undefined` if it is gone (reset, or pushed out).
+   */
+  async update(record: ResultRecord, patch: Partial<Pick<ResultRecord, 'disputed' | 'fixedAfter'>>): Promise<ResultRecord | undefined> {
     const results = this.all();
     // The newest equal record: records hold no IDs, and equal records are interchangeable.
     const i = results.map((r) => JSON.stringify(r)).lastIndexOf(JSON.stringify(record));
-    if (i === -1) return;
-    results[i] = { ...results[i], disputed: true };
+    if (i === -1) return undefined;
+    results[i] = { ...results[i], ...patch };
     await this.save(results);
-    this.log.info(`result disputed: ${JSON.stringify(results[i])}`);
+    this.log.info(`result updated: ${JSON.stringify(results[i])}`);
+    return results[i];
   }
 
   /** `Ponder: Reset profile`. Returns how many results were deleted. */

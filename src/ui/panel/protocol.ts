@@ -32,6 +32,8 @@ export interface PanelState {
   dispute?: 'offer' | 'marked';
   /** The learner clicked × while a question waits: closing would dismiss it, so the panel asks first. */
   confirmingClose?: boolean;
+  /** The exchange is over: the panel ends with Back to the code. `review`: out of answers. */
+  ended?: 'correct' | 'review';
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -47,6 +49,8 @@ export type FromPanel =
   | { type: 'confirmClose' }
   | { type: 'cancelClose' }
   | { type: 'openLink'; url: string }
+  | { type: 'backToCode' }
+  | { type: 'askAnother' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -69,6 +73,8 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'disagree':
     case 'confirmClose':
     case 'cancelClose':
+    case 'backToCode':
+    case 'askAnother':
       return { type: m.type };
     case 'openLink':
       // The extension opens it only if it is one of the links it sent.

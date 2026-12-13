@@ -1,6 +1,7 @@
 // System prompt, response schema and response validation for analysis calls (SPEC §4, §7).
 // Pure: no `vscode` import. Every provider's reply goes through `parseAnalysis`.
 
+import { Area, AREAS, areaFor } from '../tutor/areas';
 import { CATEGORIES, Category } from '../tutor/categories';
 
 export { CATEGORIES };
@@ -15,7 +16,12 @@ export interface Question {
   severity: 'info' | 'warning';
   /** The hint ladder: nudge, concept, exact spot. Never the fix. */
   hints: string[];
+  /** The concept being checked, in 1–4 words. */
   concept: string;
+  /** The broad area it belongs to (fixed list, for grouping results). */
+  area: Area;
+  /** What exactly, in a few words; stays on the learner's computer. Empty when the model gave none. */
+  detail: string;
 }
 
 /**
@@ -31,6 +37,7 @@ export const THIRD_PERSON = /\bthe (learner|user|student)('s)?\b/i;
 export const MAX_QUESTION_CHARS = 280;
 const MAX_HINT_CHARS = 280;
 const MAX_HINTS = 3;
+const MAX_DETAIL_CHARS = 80;
 
 export const SYSTEM_PROMPT = `You are Ponder, a tutor inside the code editor of someone who is writing code to learn. You never write, fix or complete their code. You ask them one short question that makes them think about the code they just changed.
 
@@ -46,7 +53,9 @@ If you ask:
 - severity is "warning" for a likely bug or security problem, otherwise "info".
 - anchor is the line range the question is about, within the lines you were shown.
 - hints: 3 hints that get more specific: a nudge, then the concept to look up, then the exact spot. None of them gives the fix.
-- concept: the programming concept being checked, in 1–4 words.
+- concept: the programming concept being checked, in 1–4 words, general enough to recur in other code (e.g. "mutable default arguments", "off-by-one", "race condition"), not this code's names.
+- area: the broad area of that concept, one of: ${AREAS.join(', ')}.
+- detail: what exactly, in at most 10 words (e.g. "default list shared across calls"). Not a question, no code.
 - If some changed lines were pasted or completed, ask whether they understand what that code does, not why they chose it.
 - Don't repeat a question that was already asked.
 
@@ -76,8 +85,10 @@ export const ANALYSIS_SCHEMA: Record<string, unknown> = {
     severity: nullable({ type: 'string', enum: ['info', 'warning'] }),
     hints: nullable({ type: 'array', items: { type: 'string' } }),
     concept: nullable({ type: 'string' }),
+    area: nullable({ type: 'string', enum: [...AREAS] }),
+    detail: nullable({ type: 'string' }),
   },
-  required: ['ask', 'category', 'question', 'anchor', 'severity', 'hints', 'concept'],
+  required: ['ask', 'category', 'question', 'anchor', 'severity', 'hints', 'concept', 'area', 'detail'],
   additionalProperties: false,
 };
 
@@ -85,7 +96,7 @@ export const ANALYSIS_SCHEMA: Record<string, unknown> = {
 export const JSON_INSTRUCTIONS = `Reply with one JSON object and nothing else, either
 {"ask": false}
 or
-{"ask": true, "category": "${CATEGORIES.join('" | "')}", "question": "…", "anchor": {"startLine": 12, "endLine": 15}, "severity": "info" | "warning", "hints": ["…", "…", "…"], "concept": "…"}`;
+{"ask": true, "category": "${CATEGORIES.join('" | "')}", "question": "…", "anchor": {"startLine": 12, "endLine": 15}, "severity": "info" | "warning", "hints": ["…", "…", "…"], "concept": "…", "area": "${AREAS.join('" | "')}", "detail": "…"}`;
 
 const no = (reason: string): Analysis => ({ ask: false, reason });
 const malformed = (reason: string): Analysis => ({ ask: false, reason, malformed: true });
@@ -138,6 +149,11 @@ export function parseAnalysis(
     severity: r.severity === 'warning' ? 'warning' : 'info',
     hints,
     concept: typeof r.concept === 'string' ? r.concept.trim().slice(0, 60) : '',
+    area: areaFor(r.area, r.category as Category),
+    detail:
+      typeof r.detail === 'string' && !r.detail.includes('```') && !THIRD_PERSON.test(r.detail)
+        ? r.detail.replace(/\s+/g, ' ').trim().slice(0, MAX_DETAIL_CHARS)
+        : '',
   };
 }
 

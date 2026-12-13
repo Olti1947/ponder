@@ -2,18 +2,36 @@
 // A record says what concept a question checked and how it went. It never holds the answer
 // text, the code or the question text (which names the learner's variables and lines).
 
+import { Area, AREAS } from './areas';
 import { Category, CATEGORIES } from './categories';
 import { Verdict } from './exchange';
 
 export type ResultValue = Verdict | 'dismissed';
+/** How the question came: Ponder asked on its own, the learner accepted an offer, or asked. */
+export type Trigger = 'auto' | 'offer' | 'asked';
 
 export interface ResultRecord {
+  /** Broad area, from a fixed list: every result groups, even on unlisted topics. */
+  area: Area;
   /** What comprehension is measured against, e.g. "bounds checking". */
   concept: string;
+  /** What exactly, in a few words. Stays on this computer: free text can pick up names from the code. */
+  detail: string;
   category: Category;
+  /** `warning`: the question was about a likely bug in their code. */
+  severity: 'info' | 'warning';
+  trigger: Trigger;
   result: ResultValue;
+  /** The first answer's verdict, before any follow-up or later hint. */
+  firstResult: ResultValue;
+  /** Answers it took, 0–3. */
+  answers: number;
   /** Hints it took, 0–3. */
   hints: number;
+  /** Out of answers, not correct: Ponder suggested what to review. */
+  reviewSuggested: boolean;
+  /** They changed the question's lines after it ended: most likely they fixed it. Set later. */
+  fixedAfter: boolean;
   /** The question was about code they pasted or completed rather than typed. */
   pasted: boolean;
   /** VS Code language ID. */
@@ -32,13 +50,19 @@ export interface StoredResults {
 }
 
 const RESULTS: readonly ResultValue[] = ['yes', 'partly', 'no', 'dismissed'];
+const TRIGGERS: readonly Trigger[] = ['auto', 'offer', 'asked'];
 const MAX_CONCEPT_CHARS = 60;
+const MAX_DETAIL_CHARS = 80;
 const LANGUAGE_ID = /^[A-Za-z0-9][\w.+#-]{0,39}$/;
 
 export interface RecordInput {
-  question: { concept: string; category: Category };
+  question: { concept: string; category: Category; area: Area; detail: string; severity: 'info' | 'warning' };
+  trigger: Trigger;
   result: ResultValue;
+  firstResult: ResultValue;
+  answers: number;
   hints: number;
+  reviewSuggested: boolean;
   pasted: boolean;
   language: string;
   disputed: boolean;
@@ -47,11 +71,20 @@ export interface RecordInput {
 
 /** Builds a record from these fields only: whatever else the caller has can't end up in it. */
 export function buildRecord(input: RecordInput): ResultRecord {
+  const count = (n: number) => Math.min(3, Math.max(0, Math.trunc(n)));
   return {
+    area: AREAS.includes(input.question.area) ? input.question.area : 'language',
     concept: input.question.concept.replace(/\s+/g, ' ').trim().slice(0, MAX_CONCEPT_CHARS),
+    detail: input.question.detail.replace(/\s+/g, ' ').trim().slice(0, MAX_DETAIL_CHARS),
     category: input.question.category,
+    severity: input.question.severity === 'warning' ? 'warning' : 'info',
+    trigger: TRIGGERS.includes(input.trigger) ? input.trigger : 'auto',
     result: input.result,
-    hints: Math.min(3, Math.max(0, Math.trunc(input.hints))),
+    firstResult: input.firstResult,
+    answers: count(input.answers),
+    hints: count(input.hints),
+    reviewSuggested: input.reviewSuggested === true,
+    fixedAfter: false,
     pasted: input.pasted === true,
     language: LANGUAGE_ID.test(input.language) ? input.language : 'unknown',
     week: isoWeek(input.at),
@@ -82,10 +115,18 @@ function isRecord(r: unknown): r is ResultRecord {
   if (typeof r !== 'object' || r === null) return false;
   const x = r as Record<string, unknown>;
   return (
+    AREAS.includes(x.area as Area) &&
     typeof x.concept === 'string' &&
+    typeof x.detail === 'string' &&
     CATEGORIES.includes(x.category as Category) &&
+    (x.severity === 'info' || x.severity === 'warning') &&
+    TRIGGERS.includes(x.trigger as Trigger) &&
     RESULTS.includes(x.result as ResultValue) &&
+    RESULTS.includes(x.firstResult as ResultValue) &&
+    Number.isInteger(x.answers) &&
     Number.isInteger(x.hints) &&
+    typeof x.reviewSuggested === 'boolean' &&
+    typeof x.fixedAfter === 'boolean' &&
     typeof x.pasted === 'boolean' &&
     typeof x.language === 'string' &&
     typeof x.week === 'string' &&

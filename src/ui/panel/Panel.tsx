@@ -41,6 +41,24 @@ export function Panel({ state, now, send }: Props) {
         <Empty status={state.status} send={send} />
       )}
 
+      {state.ended && (
+        <div className="done">
+          <p>
+            {state.ended === 'correct'
+              ? 'Nice work. Keep coding: Ponder will ask again when you pause after your next change.'
+              : 'Have a look at the links above, then try fixing your code. You can ask again any time.'}
+          </p>
+          <div className="actions">
+            <button type="button" onClick={() => send({ type: 'backToCode' })}>
+              Back to the code
+            </button>
+            <button type="button" className="secondary" onClick={() => send({ type: 'askAnother' })}>
+              Ask me another
+            </button>
+          </div>
+        </div>
+      )}
+
       {state.confirmingClose && (
         <div className="confirm" role="alert">
           <p>Closing the panel dismisses this question. Close it anyway?</p>

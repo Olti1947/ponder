@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Trigger } from '../tutor/resultRecord';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
@@ -372,7 +373,7 @@ export class ChangeTracker implements vscode.Disposable {
       }
       if (git !== 'not-ignored') return;
       this.report(doc, decision, pasted);
-      await this.send(watch, version, text, change.addedLines, pasted);
+      await this.send(watch, version, text, change.addedLines, pasted, 'auto');
       return;
     }
     this.report(doc, decision, pasted);
@@ -397,10 +398,11 @@ export class ChangeTracker implements vscode.Disposable {
     text: string,
     addedLines: ReadonlySet<number>,
     pastedLines: number,
+    trigger: Trigger,
     focus?: { startLine: number; endLine: number } | 'file',
   ): Promise<AnalyzeOutcome> {
     const outcome = await this.engine.analyze(
-      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus },
+      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus, trigger },
       this.shutdown.signal,
       // The cooldown starts when a call really starts, so other files wait instead of calling
       // meanwhile. A reply of {"ask": false} keeps it running too: at most one call per window.
@@ -442,7 +444,7 @@ export class ChangeTracker implements vscode.Disposable {
     if (git !== 'not-ignored') return git === 'ignored' ? 'excluded' : git === 'retry' ? 'git-retry' : 'cannot-check';
     const text = doc.getText();
     const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
-    return this.send(watch, doc.version, text, change.addedLines, countPasted(text, change.addedLines, watch.pasted));
+    return this.send(watch, doc.version, text, change.addedLines, countPasted(text, change.addedLines, watch.pasted), 'offer');
   }
 
   /** The learner dismissed a question: three in a row double the cooldown (SPEC §5). */
@@ -485,7 +487,7 @@ export class ChangeTracker implements vscode.Disposable {
     const focus = sel.isEmpty ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
     // A file too long to send whole is cut around the latest change, else around the cursor.
     const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
-    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), focus);
+    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), 'asked', focus);
   }
 
   /**

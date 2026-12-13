@@ -95,6 +95,8 @@ const question: Question = {
   severity: 'info',
   hints: ['Try `0 / 0`.', 'Division by zero.', 'Line 5 divides by `len(nums)`.'],
   concept: 'empty input',
+  area: 'errors',
+  detail: '',
 };
 const file = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`);
 

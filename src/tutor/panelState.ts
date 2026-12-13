@@ -51,6 +51,7 @@ export function panelState(conv: PanelConversation | undefined, sessionStartedAt
     canAnswer: open,
     checking: exchange.checking,
     hintsLeft: open ? hintsRemaining(exchange) : 0,
+    ...(exchange.done ? { ended: exchange.verdict === 'yes' ? ('correct' as const) : ('review' as const) } : {}),
     ...(exchange.disputed ? { dispute: 'marked' as const } : exchange.verdict && !exchange.checking ? { dispute: 'offer' as const } : {}),
   };
 }

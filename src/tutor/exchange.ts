@@ -37,6 +37,8 @@ export interface Exchange {
   readonly answers: number;
   /** The latest verdict. */
   readonly verdict?: Verdict;
+  /** The verdict on the first answer: what they understood before any follow-up. */
+  readonly firstVerdict?: Verdict;
   /** An answer is being checked. */
   readonly checking: boolean;
   /** Correct, or out of answers: nothing more to say. */
@@ -75,6 +77,7 @@ export function evaluated(ex: Exchange, evaluation: Evaluation): Exchange {
     turns: [...ex.turns, { kind: 'verdict', evaluation: kept }],
     answers,
     verdict: evaluation.correct,
+    firstVerdict: ex.firstVerdict ?? evaluation.correct,
     checking: false,
     done,
     ...(outOfAnswers && review ? { review } : {}),
@@ -121,7 +124,13 @@ export type Ending = 'answered' | 'dismissed' | 'cleared';
 
 export interface ExchangeResult {
   result: Verdict | 'dismissed';
+  /** The first answer's verdict; `dismissed` if they never answered. */
+  firstResult: Verdict | 'dismissed';
+  /** Answers that got a verdict, 0–3. */
+  answers: number;
   hints: number;
+  /** Ponder suggested what to review (out of answers, not correct). */
+  reviewSuggested: boolean;
   disputed: boolean;
 }
 
@@ -131,7 +140,8 @@ export interface ExchangeResult {
  * unanswered, since that says nothing about what they understood.
  */
 export function resultOf(ex: Exchange, ending: Ending): ExchangeResult | undefined {
-  if (ex.verdict) return { result: ex.verdict, hints: ex.hintsShown, disputed: ex.disputed };
-  if (ending === 'dismissed') return { result: 'dismissed', hints: ex.hintsShown, disputed: false };
+  const common = { answers: ex.answers, hints: ex.hintsShown, reviewSuggested: ex.turns.some((t) => t.kind === 'review') };
+  if (ex.verdict) return { result: ex.verdict, firstResult: ex.firstVerdict ?? ex.verdict, ...common, disputed: ex.disputed };
+  if (ending === 'dismissed') return { result: 'dismissed', firstResult: 'dismissed', ...common, disputed: false };
   return undefined;
 }

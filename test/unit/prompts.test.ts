@@ -10,6 +10,8 @@ const good = {
   severity: 'info',
   hints: ['Think about the first loop iteration.', 'Look up initial values.', 'Line 3 starts `total`.'],
   concept: 'empty input',
+  area: 'errors',
+  detail: 'sum of an empty list',
 };
 
 describe('parseAnalysis', () => {
@@ -80,6 +82,17 @@ describe('parseAnalysis', () => {
   it('keeps at most 3 usable hints and drops code blocks from them', () => {
     const r = parseAnalysis({ ...good, hints: ['a', '', '```\nfix\n```', 'b', 'c', 'd', 7] }, window);
     expect(r.ask && r.hints).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps every question in an area: a missing or unknown one comes from the question type', () => {
+    expect(parseAnalysis({ ...good, area: 'astrology' }, window)).toMatchObject({ area: 'errors' });
+    expect(parseAnalysis({ ...good, category: 'complexity', area: null }, window)).toMatchObject({ area: 'algorithms' });
+  });
+
+  it('keeps the detail short, and drops one with a code block or talking about the learner', () => {
+    expect(parseAnalysis({ ...good, detail: 'x'.repeat(200) }, window)).toMatchObject({ detail: 'x'.repeat(80) });
+    expect(parseAnalysis({ ...good, detail: '```x```' }, window)).toMatchObject({ detail: '' });
+    expect(parseAnalysis({ ...good, detail: 'the learner forgot' }, window)).toMatchObject({ detail: '' });
   });
 
   it('defaults severity to info and trims the concept', () => {

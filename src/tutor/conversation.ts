@@ -3,10 +3,11 @@ import { readSettings } from '../config';
 import { Question } from '../llm/prompts';
 import { CurrentQuestion, QuestionPresenter } from '../ui/questionPresenter';
 import { buildEvaluationPrompt } from './answerEvaluator';
+import { Edit, followEdits, LineSpan } from './questionState';
 import { addReview, answer, dispute, Ending, evaluated, evaluationFailed, Exchange, hint, needsReview, resultOf, startExchange } from './exchange';
 import { PanelConversation } from './panelState';
 import { QuestionEngine } from './questionEngine';
-import { buildRecord, ResultRecord } from './resultRecord';
+import { buildRecord, ResultRecord, Trigger } from './resultRecord';
 import { ResultStore } from './resultStore';
 import { reviewTurn } from './reviewLinks';
 
@@ -14,6 +15,7 @@ interface Active {
   question: Question;
   uri: vscode.Uri;
   pasted: boolean;
+  trigger: Trigger;
   /** VS Code language ID of its file when it was asked. */
   language: string;
   /** The question's first line, 1-based, as last seen. */
@@ -23,9 +25,21 @@ interface Active {
   waiting: boolean;
   /** Its result is recorded (or it has none): nothing more is written, except "I disagree". */
   finished: boolean;
-  /** The stored record, once written. */
+  /** The stored record, once written; each change (dispute, fixed afterwards) chains on it. */
   recorded?: Promise<ResultRecord | undefined>;
 }
+
+/** After a question ends: its lines, to notice the learner changing them (`fixedAfter`). */
+interface Watch {
+  active: Active;
+  uri: string;
+  span: LineSpan;
+  spanText: string[];
+  until: number;
+}
+
+/** How long after a question ends a change to its lines still counts as fixing it. */
+const FIX_WINDOW_MS = 30 * 60_000;
 
 /**
  * The exchange about the current question (SPEC §3): answers checked by the model, hints from
@@ -34,6 +48,7 @@ interface Active {
  */
 export class Conversation implements vscode.Disposable {
   private active?: Active;
+  private watch?: Watch;
   private readonly abort = new AbortController();
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
@@ -47,13 +62,26 @@ export class Conversation implements vscode.Disposable {
     /** The learner answered or took a hint: resets the dismissal streak. */
     private readonly onEngage: (why: string) => void,
   ) {
-    this.disposables = [this.changed, presenter.onDidChangeQuestion(() => this.sync())];
+    this.disposables = [
+      this.changed,
+      presenter.onDidChangeQuestion(() => this.sync()),
+      vscode.workspace.onDidChangeTextDocument((e) => this.watchEdits(e)),
+      vscode.workspace.onDidCloseTextDocument((doc) => {
+        if (this.watch?.uri === doc.uri.toString()) this.watch = undefined;
+      }),
+    ];
   }
 
   /** What the side panel shows. */
   get view(): PanelConversation | undefined {
     const a = this.active;
     return a && { question: a.question, line: a.line, exchange: a.exchange, waiting: a.waiting };
+  }
+
+  /** Where the current (or just finished) question is: its file and first line, for Back to the code. */
+  get place(): { uri: vscode.Uri; line: number } | undefined {
+    const a = this.active;
+    return a && { uri: a.uri, line: a.line };
   }
 
   /** The learner answered or took a hint, and the exchange is still open (automatic questions wait). */
@@ -77,7 +105,8 @@ export class Conversation implements vscode.Disposable {
       a.waiting = false;
       // A finished exchange stays in the panel until the next question; an open one ends here.
       if (!a.finished) {
-        this.finish(a, 'cleared');
+        // Its lines changed while they were answering: most likely they fixed it.
+        this.finish(a, 'cleared', this.presenter.lastClearedByEdit);
         this.active = undefined;
       }
     }
@@ -90,6 +119,7 @@ export class Conversation implements vscode.Disposable {
       question: q.question,
       uri: q.uri,
       pasted: q.pasted,
+      trigger: q.trigger,
       language,
       line: q.line,
       exchange: startExchange(q.question.hints),
@@ -166,12 +196,41 @@ export class Conversation implements vscode.Disposable {
     if (!a || a.exchange.disputed || !a.exchange.verdict) return;
     a.exchange = dispute(a.exchange);
     this.changed.fire();
-    const record = await a.recorded;
-    if (record) await this.store.markDisputed(record);
+    // A record still to come is written with `disputed` already; a stored one is updated.
+    if (a.recorded) this.patch(a, { disputed: true });
+  }
+
+  private patch(a: Active, patch: Partial<Pick<ResultRecord, 'disputed' | 'fixedAfter'>>): void {
+    a.recorded = a.recorded?.then((r) => (r ? this.store.update(r, patch) : undefined));
+  }
+
+  /** The learner changed the lines of a question that ended: most likely they fixed it. */
+  private watchEdits(e: vscode.TextDocumentChangeEvent): void {
+    const w = this.watch;
+    if (!w || e.contentChanges.length === 0 || e.document.uri.toString() !== w.uri) return;
+    if (Date.now() > w.until) {
+      this.watch = undefined;
+      return;
+    }
+    const edits: Edit[] = e.contentChanges.map((c) => ({
+      startLine: c.range.start.line,
+      endLine: c.range.end.line,
+      startChar: c.range.start.character,
+      endChar: c.range.end.character,
+      text: c.text,
+    }));
+    const next = followEdits(w.span, w.spanText, edits, e.document.getText().split('\n'));
+    if (next !== 'stale') {
+      w.span = next;
+      return;
+    }
+    this.watch = undefined;
+    this.log.debug('the lines of the last question changed after it ended: recorded as fixed afterwards');
+    this.patch(w.active, { fixedAfter: true });
   }
 
   /** Records the result, if the exchange has one (`resultOf`). Only once per question. */
-  private finish(a: Active, ending: Ending): void {
+  private finish(a: Active, ending: Ending, fixed = false): void {
     if (a.finished) return;
     a.finished = true;
     const result = resultOf(a.exchange, ending);
@@ -182,11 +241,24 @@ export class Conversation implements vscode.Disposable {
     const record = buildRecord({
       question: a.question,
       ...result,
+      trigger: a.trigger,
       pasted: a.pasted,
       language: a.language,
       at: new Date(),
     });
-    a.recorded = this.store.add(record).then(
+    // Watch its lines from here on: a change means they most likely fixed it.
+    const current = this.presenter.current;
+    this.watch =
+      current && current.question === a.question
+        ? {
+            active: a,
+            uri: current.uri.toString(),
+            span: { start: current.span.startLine - 1, end: current.span.endLine - 1 },
+            spanText: [...current.spanText],
+            until: Date.now() + FIX_WINDOW_MS,
+          }
+        : undefined;
+    a.recorded = this.store.add(fixed ? { ...record, fixedAfter: true } : record).then(
       (r) => r,
       (err) => {
         this.log.warn(`couldn't store a result: ${String(err)}`);

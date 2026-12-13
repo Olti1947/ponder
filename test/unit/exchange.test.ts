@@ -149,21 +149,30 @@ describe('review after the last answer', () => {
 });
 
 describe('resultOf', () => {
-  it('is the last verdict once the learner answered', () => {
+  const none = { reviewSuggested: false, disputed: false };
+
+  it('is the last verdict once the learner answered, with the first one and how many tries it took', () => {
     let ex = turn(startExchange(hints), 'a', 'no', 'q');
     ex = hint(ex);
-    expect(resultOf(ex, 'cleared')).toEqual({ result: 'no', hints: 1, disputed: false });
-    expect(resultOf(turn(ex, 'b', 'yes'), 'answered')).toEqual({ result: 'yes', hints: 1, disputed: false });
+    expect(resultOf(ex, 'cleared')).toEqual({ result: 'no', firstResult: 'no', answers: 1, hints: 1, ...none });
+    expect(resultOf(turn(ex, 'b', 'yes'), 'answered')).toEqual({ result: 'yes', firstResult: 'no', answers: 2, hints: 1, ...none });
   });
 
   it('keeps the last verdict when the learner says Not now after answering', () => {
     const ex = dispute(turn(startExchange(hints), 'a', 'partly', 'q'));
-    expect(resultOf(ex, 'dismissed')).toEqual({ result: 'partly', hints: 0, disputed: true });
+    expect(resultOf(ex, 'dismissed')).toEqual({ result: 'partly', firstResult: 'partly', answers: 1, hints: 0, reviewSuggested: false, disputed: true });
+  });
+
+  it('notes when Ponder suggested what to review', () => {
+    let ex = startExchange(hints);
+    for (const a of ['a', 'b', 'c']) ex = turn(ex, a, 'no', 'q');
+    ex = addReview(ex, { kind: 'review', text: 'Read up.', links: [] });
+    expect(resultOf(ex, 'answered')).toMatchObject({ result: 'no', answers: 3, reviewSuggested: true });
   });
 
   it('is "dismissed" for a question dismissed without an answer', () => {
-    expect(resultOf(startExchange(hints), 'dismissed')).toEqual({ result: 'dismissed', hints: 0, disputed: false });
-    expect(resultOf(hint(startExchange(hints)), 'dismissed')).toEqual({ result: 'dismissed', hints: 1, disputed: false });
+    expect(resultOf(startExchange(hints), 'dismissed')).toEqual({ result: 'dismissed', firstResult: 'dismissed', answers: 0, hints: 0, ...none });
+    expect(resultOf(hint(startExchange(hints)), 'dismissed')).toEqual({ result: 'dismissed', firstResult: 'dismissed', answers: 0, hints: 1, ...none });
   });
 
   it('is nothing for a question that went away unanswered (its lines changed, its file closed)', () => {

@@ -7,6 +7,7 @@ import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
 import { allowedCategories } from './categories';
 import { Evaluation } from './exchange';
+import { Trigger } from './resultRecord';
 
 /** How an analysis ended. `asked` and `declined` both start the cooldown and move the baseline. */
 export type AnalyzeOutcome = 'asked' | 'declined' | 'stale' | 'failed' | 'busy';
@@ -20,6 +21,8 @@ export interface AnalyzeRequest {
   pastedLines: number;
   /** What the learner asked about: the lines they selected, or the whole file. */
   focus?: { startLine: number; endLine: number } | 'file';
+  /** How the question came: Ponder on its own, an accepted offer, or Ask now (for the result record). */
+  trigger: Trigger;
 }
 
 /** A provider ready to call, or why there is none. */
@@ -36,6 +39,7 @@ export interface AskedQuestion {
   text: string;
   /** Some of the changed lines were pasted or completed rather than typed (for the result record). */
   pasted: boolean;
+  trigger: Trigger;
 }
 
 /** A checked answer, or what to tell the learner when it couldn't be checked. */
@@ -160,7 +164,7 @@ export class QuestionEngine {
       `question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took}): ${analysis.question}`,
     );
     analysis.hints.forEach((h, i) => this.log.debug(`  hint ${i + 1}: ${h}`));
-    this.asked.fire({ question: analysis, doc: req.doc, text: req.after, pasted: req.pastedLines > 0 });
+    this.asked.fire({ question: analysis, doc: req.doc, text: req.after, pasted: req.pastedLines > 0, trigger: req.trigger });
     return 'asked';
   }
 
