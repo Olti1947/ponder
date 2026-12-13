@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Conversation } from '../tutor/conversation';
 import { panelState } from '../tutor/panelState';
 import { PanelStatus, parseFromPanel, sessionAfterQuestion, ToPanel } from './panel/protocol';
 import { Question } from '../llm/prompts';
@@ -7,7 +8,7 @@ import { QuestionPresenter } from './questionPresenter';
 /**
  * The side panel (SPEC §9): a webview view in Ponder's own activity-bar container. It shows the
  * waiting question and never opens or takes focus by itself; a badge on the icon says a
- * question is waiting. Answering and hints come in step 5 (#7).
+ * question is waiting. The learner answers, takes hints and disagrees here (`Conversation`).
  */
 export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'ponder.panel';
@@ -22,12 +23,14 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly presenter: QuestionPresenter,
+    private readonly conversation: Conversation,
     /** The learner opened the question's code: counts as engagement (resets the dismissal streak). */
     private readonly onEngage: () => void,
   ) {
     this.disposables = [
       vscode.window.registerWebviewViewProvider(PanelView.viewId, this),
-      presenter.onDidChangeQuestion(() => this.questionChanged()),
+      // The conversation follows the presenter's question, so this fires for both.
+      conversation.onDidChange(() => this.questionChanged()),
     ];
   }
 
@@ -64,7 +67,9 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       } else if (msg.type === 'dismiss') this.presenter.dismiss();
       else if (msg.type === 'turnOn') void vscode.commands.executeCommand('ponder.toggle');
       else if (msg.type === 'setUp') void vscode.commands.executeCommand('ponder.switchProvider');
-      // 'hint' and 'answer' arrive with step 5 (#7); the panel doesn't offer them yet.
+      else if (msg.type === 'hint') this.conversation.hint();
+      else if (msg.type === 'answer') void this.conversation.answer(msg.text);
+      else if (msg.type === 'disagree') void this.conversation.disagree();
     });
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
@@ -85,12 +90,11 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
 
   private update(): void {
     if (!this.view) return;
-    const current = this.presenter.current;
     void this.view.webview.postMessage({
       type: 'state',
-      state: panelState(current, this.sessionStartedAt, this.status),
+      state: panelState(this.conversation.view, this.sessionStartedAt, this.status),
     } satisfies ToPanel);
-    this.view.badge = current ? { value: 1, tooltip: '1 question' } : undefined;
+    this.view.badge = this.presenter.waiting ? { value: 1, tooltip: '1 question' } : undefined;
   }
 
   private html(webview: vscode.Webview, dist: vscode.Uri): string {

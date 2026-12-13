@@ -2,7 +2,7 @@
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
 import { KeyboardEvent, useState } from 'react';
-import { FromPanel, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
+import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
 
 interface Props {
   state: PanelState;
@@ -23,6 +23,13 @@ export function Panel({ state, now, send }: Props) {
           {state.messages.map((m, i) => (
             <Message key={i} message={m} />
           ))}
+          {state.checking && <div className="msg checking">Checking your answer…</div>}
+          {state.dispute === 'offer' && (
+            <button type="button" className="link disagree" onClick={() => send({ type: 'disagree' })}>
+              I disagree with this assessment
+            </button>
+          )}
+          {state.dispute === 'marked' && <p className="note">Noted: you disagree with this assessment.</p>}
         </div>
       ) : (
         <Empty status={state.status} send={send} />
@@ -34,17 +41,23 @@ export function Panel({ state, now, send }: Props) {
             Show in code
           </button>
           {state.canAnswer && (
-            <button type="button" className="secondary" onClick={() => send({ type: 'hint' })}>
-              Hint
+            <button
+              type="button"
+              className="secondary"
+              disabled={state.checking || state.hintsLeft === 0}
+              title={state.hintsLeft === 0 ? 'No more hints' : `${state.hintsLeft} ${state.hintsLeft === 1 ? 'hint' : 'hints'} left`}
+              onClick={() => send({ type: 'hint' })}
+            >
+              {state.hintsLeft === 0 ? 'No more hints' : 'Hint'}
             </button>
           )}
           <button type="button" className="secondary" onClick={() => send({ type: 'dismiss' })}>
-            Dismiss
+            Not now
           </button>
         </div>
       )}
 
-      {state.hasQuestion && state.canAnswer && <AnswerBox send={send} />}
+      {state.canAnswer && <AnswerBox send={send} checking={state.checking} />}
     </div>
   );
 }
@@ -106,10 +119,10 @@ function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) =
   );
 }
 
-function AnswerBox({ send }: { send: (msg: FromPanel) => void }) {
+function AnswerBox({ send, checking }: { send: (msg: FromPanel) => void; checking: boolean }) {
   const [text, setText] = useState('');
   const submit = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || checking) return;
     send({ type: 'answer', text });
     setText('');
   };
@@ -135,11 +148,12 @@ function AnswerBox({ send }: { send: (msg: FromPanel) => void }) {
         id="ponder-answer"
         rows={1}
         placeholder="Type your answer…"
+        maxLength={MAX_ANSWER_CHARS}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKey}
       />
-      <button type="submit" aria-label="Send answer" disabled={!text.trim()}>
+      <button type="submit" aria-label="Send answer" disabled={!text.trim() || checking}>
         ⏎
       </button>
     </form>

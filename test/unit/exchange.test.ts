@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import {
+  answer,
+  canAnswer,
+  dispute,
+  evaluated,
+  evaluationFailed,
+  Exchange,
+  hint,
+  MAX_ANSWERS,
+  resultOf,
+  startExchange,
+} from '../../src/tutor/exchange';
+
+const hints = ['nudge', 'concept', 'spot'];
+
+/** Answers and gets the given verdict back. */
+function turn(ex: Exchange, text: string, correct: 'yes' | 'partly' | 'no', followUp?: string): Exchange {
+  const asked = answer(ex, text);
+  if (!asked) throw new Error('answer refused');
+  return evaluated(asked, { correct, feedback: `feedback for ${text}`, followUp });
+}
+
+describe('exchange', () => {
+  it('starts open, with nothing said yet', () => {
+    const ex = startExchange(hints);
+    expect(ex).toMatchObject({ turns: [], answers: 0, hintsShown: 0, checking: false, done: false, disputed: false });
+    expect(canAnswer(ex)).toBe(true);
+  });
+
+  it('checks one answer at a time', () => {
+    const ex = answer(startExchange(hints), 'my answer')!;
+    expect(ex.checking).toBe(true);
+    expect(ex.turns).toEqual([{ kind: 'answer', text: 'my answer' }]);
+    expect(canAnswer(ex)).toBe(false);
+    expect(answer(ex, 'another')).toBeUndefined();
+  });
+
+  it('ends on a correct answer', () => {
+    const ex = turn(startExchange(hints), 'a', 'yes');
+    expect(ex).toMatchObject({ done: true, checking: false, answers: 1, verdict: 'yes' });
+    expect(answer(ex, 'more')).toBeUndefined();
+  });
+
+  it('keeps going after a partly right or wrong answer, with the follow-up', () => {
+    let ex = turn(startExchange(hints), 'a', 'partly', 'What is `len(nums)`?');
+    expect(ex).toMatchObject({ done: false, answers: 1, verdict: 'partly' });
+    expect(ex.turns.at(-1)).toEqual({
+      kind: 'verdict',
+      evaluation: { correct: 'partly', feedback: 'feedback for a', followUp: 'What is `len(nums)`?' },
+    });
+    ex = turn(ex, 'b', 'no', 'Try again?');
+    expect(ex).toMatchObject({ done: false, answers: 2, verdict: 'no' });
+  });
+
+  it(`ends after ${MAX_ANSWERS} answers, without a follow-up nobody can answer`, () => {
+    let ex = startExchange(hints);
+    ex = turn(ex, 'a', 'no', 'q1');
+    ex = turn(ex, 'b', 'partly', 'q2');
+    ex = turn(ex, 'c', 'partly', 'q3');
+    expect(ex).toMatchObject({ done: true, answers: MAX_ANSWERS, verdict: 'partly' });
+    expect(ex.turns.at(-1)).toEqual({ kind: 'verdict', evaluation: { correct: 'partly', feedback: 'feedback for c' } });
+  });
+
+  it('keeps a follow-up after a correct answer: something to think about, not to answer', () => {
+    const ex = turn(startExchange(hints), 'a', 'yes', 'How should it behave instead?');
+    expect(ex.done).toBe(true);
+    expect(ex.turns.at(-1)).toMatchObject({ evaluation: { followUp: 'How should it behave instead?' } });
+  });
+
+  it('lets the learner try again after a check failed, without counting it', () => {
+    let ex = answer(startExchange(hints), 'a')!;
+    ex = evaluationFailed(ex, "Couldn't check that answer.");
+    expect(ex).toMatchObject({ checking: false, answers: 0, done: false });
+    expect(ex.turns.at(-1)).toEqual({ kind: 'failed', text: "Couldn't check that answer." });
+    expect(canAnswer(ex)).toBe(true);
+  });
+
+  it('ignores a verdict or failure that arrives when no answer is being checked', () => {
+    const ex = startExchange(hints);
+    expect(evaluated(ex, { correct: 'yes', feedback: 'x' })).toBe(ex);
+    expect(evaluationFailed(ex, 'x')).toBe(ex);
+  });
+
+  it('gives the hints one by one, and no more after the last', () => {
+    let ex = startExchange(hints);
+    ex = hint(ex);
+    ex = hint(ex);
+    expect(ex.hintsShown).toBe(2);
+    expect(ex.turns).toEqual([
+      { kind: 'hint', text: 'nudge', label: 'Hint 1 of 3' },
+      { kind: 'hint', text: 'concept', label: 'Hint 2 of 3' },
+    ]);
+    ex = hint(hint(ex));
+    expect(ex.hintsShown).toBe(3);
+    expect(ex.turns).toHaveLength(3);
+  });
+
+  it('gives no hints while checking or after the end', () => {
+    const checking = answer(startExchange(hints), 'a')!;
+    expect(hint(checking)).toBe(checking);
+    const done = turn(startExchange(hints), 'a', 'yes');
+    expect(hint(done)).toBe(done);
+  });
+
+  it('can dispute an assessment, but only once there is one', () => {
+    expect(dispute(startExchange(hints)).disputed).toBe(false);
+    expect(dispute(turn(startExchange(hints), 'a', 'no')).disputed).toBe(true);
+  });
+});
+
+describe('resultOf', () => {
+  it('is the last verdict once the learner answered', () => {
+    let ex = turn(startExchange(hints), 'a', 'no', 'q');
+    ex = hint(ex);
+    expect(resultOf(ex, 'cleared')).toEqual({ result: 'no', hints: 1, disputed: false });
+    expect(resultOf(turn(ex, 'b', 'yes'), 'answered')).toEqual({ result: 'yes', hints: 1, disputed: false });
+  });
+
+  it('keeps the last verdict when the learner says Not now after answering', () => {
+    const ex = dispute(turn(startExchange(hints), 'a', 'partly', 'q'));
+    expect(resultOf(ex, 'dismissed')).toEqual({ result: 'partly', hints: 0, disputed: true });
+  });
+
+  it('is "dismissed" for a question dismissed without an answer', () => {
+    expect(resultOf(startExchange(hints), 'dismissed')).toEqual({ result: 'dismissed', hints: 0, disputed: false });
+    expect(resultOf(hint(startExchange(hints)), 'dismissed')).toEqual({ result: 'dismissed', hints: 1, disputed: false });
+  });
+
+  it('is nothing for a question that went away unanswered (its lines changed, its file closed)', () => {
+    expect(resultOf(startExchange(hints), 'cleared')).toBeUndefined();
+    expect(resultOf(hint(startExchange(hints)), 'cleared')).toBeUndefined();
+    expect(resultOf(evaluationFailed(answer(startExchange(hints), 'a')!, 'x'), 'cleared')).toBeUndefined();
+  });
+});

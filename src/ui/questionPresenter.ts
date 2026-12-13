@@ -23,6 +23,18 @@ interface Shown {
   span: LineSpan;
   /** Those lines' text when the question was asked, to notice when they change. */
   spanText: string[];
+  pasted: boolean;
+}
+
+/** The waiting question and where its lines are now. */
+export interface CurrentQuestion {
+  question: Question;
+  uri: vscode.Uri;
+  /** 1-based, inclusive: the question's lines now. */
+  span: { startLine: number; endLine: number };
+  /** Its current first line, 1-based. */
+  line: number;
+  pasted: boolean;
 }
 
 /**
@@ -131,17 +143,26 @@ export class QuestionPresenter implements vscode.Disposable {
     return this.shown !== undefined;
   }
 
-  /** The waiting question and its current first line (1-based), for the side panel. */
-  get current(): { question: Question; line: number } | undefined {
-    return this.shown && { question: this.shown.question, line: this.shown.span.start + 1 };
+  /** The waiting question and where its lines are now, for the side panel and answer checking. */
+  get current(): CurrentQuestion | undefined {
+    const s = this.shown;
+    return (
+      s && {
+        question: s.question,
+        uri: s.uri,
+        span: { startLine: s.span.start + 1, endLine: s.span.end + 1 },
+        line: s.span.start + 1,
+        pasted: s.pasted,
+      }
+    );
   }
 
-  private show({ question, doc, text }: AskedQuestion): void {
+  private show({ question, doc, text, pasted }: AskedQuestion): void {
     const span = { start: question.anchor.startLine - 1, end: question.anchor.endLine - 1 };
     // One question at a time: a new one replaces the old.
     clearTimeout(this.closing?.timer);
     this.closing = undefined;
-    this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1) };
+    this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1), pasted };
     this.paint();
     this.lensesChanged.fire();
     this.waitingChanged.fire();
@@ -164,8 +185,9 @@ export class QuestionPresenter implements vscode.Disposable {
   /** "Dismiss": counts toward the back-off (three in a row double the cooldown). */
   dismiss(): void {
     if (!this.shown) return;
-    this.clear();
+    // Before clearing: listeners learn it was dismissed, not that its lines changed.
     this.onDismiss();
+    this.clear();
   }
 
   /** The question's lines move with edits above them, and the question goes when they change. */

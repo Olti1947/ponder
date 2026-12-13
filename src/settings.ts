@@ -31,6 +31,8 @@ export interface PonderSettings {
   languages: string[];
   /** Globs for files Ponder never looks at: the built-in ones plus the user's. */
   excludeGlobs: string[];
+  /** After the last answer, feedback may show the fix (SPEC §3). Off by default. */
+  allowFullSolutions: boolean;
 }
 
 /** `medium` is SPEC §5 and matches the package.json defaults of the timing settings. */
@@ -74,6 +76,7 @@ export function normalizeSettings(raw: {
   compatibleBaseUrl?: unknown;
   languages?: unknown;
   excludeGlobs?: unknown;
+  allowFullSolutions?: unknown;
 }): PonderSettings {
   const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
   return {
@@ -87,6 +90,7 @@ export function normalizeSettings(raw: {
     compatibleBaseUrl: normalizeBaseUrl(raw.compatibleBaseUrl),
     languages: stringList(raw.languages) ?? [],
     excludeGlobs: [...new Set([...DEFAULT_EXCLUDE_GLOBS, ...(stringList(raw.excludeGlobs) ?? [])])],
+    allowFullSolutions: raw.allowFullSolutions === true,
   };
 }
 

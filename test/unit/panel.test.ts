@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Question } from '../../src/llm/prompts';
+import { answer, dispute, evaluated, evaluationFailed, hint, startExchange } from '../../src/tutor/exchange';
 import { panelState } from '../../src/tutor/panelState';
 import { MAX_ANSWER_CHARS, parseFromPanel, SESSION_GAP_MS, sessionAfterQuestion, sessionLabel, splitInlineCode } from '../../src/ui/panel/protocol';
 
@@ -13,23 +14,68 @@ const q: Question = {
 };
 
 describe('panelState', () => {
+  const open = (exchange = startExchange(q.hints), waiting = true) => ({ question: q, line: 7, exchange, waiting });
+
   it('shows the waiting question as Ponder’s message, labelled with its type and current line', () => {
-    expect(panelState({ question: q, line: 7 }, 1000)).toEqual({
+    expect(panelState(open(), 1000)).toEqual({
       sessionStartedAt: 1000,
       status: { kind: 'ready' },
       messages: [{ kind: 'ai', label: 'Edge case · line 7', text: q.question }],
       hasQuestion: true,
-      canAnswer: false,
+      canAnswer: true,
+      checking: false,
+      hintsLeft: 3,
     });
   });
 
-  it('is empty when no question is waiting', () => {
-    expect(panelState(undefined, 1000)).toMatchObject({ messages: [], hasQuestion: false });
+  it('is empty when there is no question', () => {
+    expect(panelState(undefined, 1000)).toMatchObject({ messages: [], hasQuestion: false, canAnswer: false, hintsLeft: 0 });
   });
 
-  it('keeps answering off until step 5 turns it on', () => {
-    expect(panelState({ question: q, line: 5 }, 0).canAnswer).toBe(false);
-    expect(panelState({ question: q, line: 5 }, 0, { kind: 'ready' }, true).canAnswer).toBe(true);
+  it('shows the exchange: answers, hints and verdicts in the mockups’ styles', () => {
+    let ex = answer(startExchange(q.hints), 'It returns 0?')!;
+    ex = evaluated(ex, { correct: 'partly', feedback: 'Half right.', followUp: 'What is `len(nums)`?' });
+    ex = hint(ex);
+    ex = evaluated(answer(ex, 'ZeroDivisionError')!, { correct: 'no', feedback: 'Not that.' });
+    ex = evaluated(answer(ex, 'It raises')!, { correct: 'yes', feedback: 'Exactly.' });
+    expect(panelState(open(ex), 0).messages.slice(1)).toEqual([
+      { kind: 'me', text: 'It returns 0?' },
+      { kind: 'partly', label: 'Partly right', text: 'Half right. What is `len(nums)`?' },
+      { kind: 'hint', label: 'Hint 1 of 3', text: 'a' },
+      { kind: 'me', text: 'ZeroDivisionError' },
+      { kind: 'ai', label: 'Not quite', text: 'Not that.' },
+      { kind: 'me', text: 'It raises' },
+      { kind: 'ok', label: '✓ Correct', text: 'Exactly.' },
+    ]);
+  });
+
+  it('says when an answer couldn’t be checked', () => {
+    const ex = evaluationFailed(answer(startExchange(q.hints), 'x')!, "Couldn't check that answer. Try again.");
+    expect(panelState(open(ex), 0).messages.at(-1)).toEqual({ kind: 'ai', label: 'Not checked', text: "Couldn't check that answer. Try again." });
+  });
+
+  it('waits while an answer is being checked', () => {
+    const s = panelState(open(answer(startExchange(q.hints), 'x')!), 0);
+    expect(s).toMatchObject({ checking: true, canAnswer: true });
+    expect(s.dispute).toBeUndefined();
+  });
+
+  it('counts down the hints', () => {
+    expect(panelState(open(hint(hint(startExchange(q.hints)))), 0).hintsLeft).toBe(1);
+  });
+
+  it('closes the answer box once the exchange is done, but keeps the conversation', () => {
+    const ex = evaluated(answer(startExchange(q.hints), 'x')!, { correct: 'yes', feedback: 'Yes.' });
+    const s = panelState(open(ex, false), 0);
+    expect(s).toMatchObject({ hasQuestion: false, canAnswer: false, hintsLeft: 0, dispute: 'offer' });
+    expect(s.messages).toHaveLength(3);
+  });
+
+  it('offers "I disagree" after an assessment, and shows when it was marked', () => {
+    const ex = evaluated(answer(startExchange(q.hints), 'x')!, { correct: 'no', feedback: 'No.' });
+    expect(panelState(open(ex), 0).dispute).toBe('offer');
+    expect(panelState(open(dispute(ex)), 0).dispute).toBe('marked');
+    expect(panelState(open(), 0).dispute).toBeUndefined();
   });
 
   it('carries whether Ponder can ask, so the empty panel gives advice that works', () => {
@@ -40,7 +86,7 @@ describe('panelState', () => {
 
 describe('parseFromPanel: only exact shapes from the panel are acted on', () => {
   it('accepts the known messages', () => {
-    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint'] as const) {
+    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree'] as const) {
       expect(parseFromPanel({ type, extra: 'ignored' })).toEqual({ type });
     }
     expect(parseFromPanel({ type: 'answer', text: '  It returns 0  ' })).toEqual({ type: 'answer', text: 'It returns 0' });

@@ -54,6 +54,18 @@ body {
   border-left: 3px solid var(--ok);
 }
 
+.msg.checking {
+  color: var(--muted); font-style: italic;
+  border: 1px dashed var(--line);
+}
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+button.link {
+  align-self: flex-start; padding: 0; border: 0; background: none;
+  color: var(--vscode-textLink-foreground, var(--accent));
+  font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px;
+}
+button.link:hover:not(:disabled) { background: none; color: var(--vscode-textLink-activeForeground, var(--accent)); }
+
 code {
   font-family: var(--vscode-editor-font-family, "JetBrains Mono", ui-monospace, monospace);
   font-size: .92em;

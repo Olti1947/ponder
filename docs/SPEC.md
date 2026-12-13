@@ -24,8 +24,9 @@ Existing tools (Copilot, Cursor, Claude Code) either generate code or answer onl
    - *"You compare strings with `==` on line 14 — what does `==` compare for objects in Java?"*
    - *"This function now does parsing and saving. Would you split it? Why or why not?"*
 5. The user can:
-   - **Answer** in a reply box → Ponder evaluates the answer and responds (confirms, corrects, or asks a follow-up — Socratic style, max 2–3 turns).
-   - **Ask for a hint** → progressively stronger hints (hint 1: nudge, hint 2: concept name, hint 3: point at exact issue). Never a full code solution unless the user explicitly unlocks "show me" in settings.
+   - **Answer** in a reply box → Ponder evaluates the answer and responds (confirms, corrects, or asks a follow-up — Socratic style, at most 3 answers per question). A correct answer, or the third answer, ends the exchange: the question leaves the editor and the conversation stays in the panel until the next question. An answer that can't be checked (no model, a failed call, an unusable reply) says so and doesn't count; the learner can send it again.
+   - **Ask for a hint** → progressively stronger hints (hint 1: nudge, hint 2: concept name, hint 3: point at exact issue). They come with the question, so a hint needs no model call. Never a full code solution unless the user turns on `ponder.allowFullSolutions`; then only the feedback on their last answer may show the fix, in one line.
+   - **Disagree** with an assessment ("I disagree") → the result is marked `disputed`.
    - **Dismiss** ("not now") or **mute** that type of question ("stop asking about naming").
 6. If Ponder has nothing valuable to say, it **stays silent**. Silence is a feature.
 
@@ -121,7 +122,7 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 
 Stored locally (VS Code `globalState` or a JSON file in the extension's storage dir). Nothing here leaves the learner's computer unless they join a class (§14).
 
-- **Results, not answers.** Each answered question becomes one result record; the answer text, the code and the question text (which names the learner's variables and lines) are never stored:
+- **Results, not answers.** Each answered or dismissed question becomes one result record (a question that goes away unanswered, because its lines changed or its file closed, leaves none); the answer text, the code and the question text (which names the learner's variables and lines) are never stored:
 
   | Field | Example | Why |
   |---|---|---|
@@ -141,14 +142,15 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - **The learner sees all of it:** their results, their profile, and (in a class) exactly the summary their teacher gets. They can mark an assessment "I disagree".
 - Muted categories.
 - **Session summary** command (`Ponder: Summarize session`): shows what concepts came up, what the user got right, and 2–3 things to review. Exportable as Markdown.
-- `Ponder: Reset profile` deletes results and profile.
+- `Ponder: Reset profile` deletes results and profile (after a confirmation).
+- **Storage (built in step 5):** `globalState` key `ponder.results`, as `{ "v": 1, "results": [...] }`, at most 5,000 records (oldest go first). Not synced. Records that don't parse are dropped; an unknown `v` reads as empty, never misread.
 
 ## 9. UI components (VS Code)
 
 - **Status bar item:** on/off toggle, frequency, and `🦉 Ponder · 1 question` (warning background) when a question is waiting; clicking it brings the question's lines into view.
 - **Inline indicator:** an orange "?" in the margin with the line tinted, a wavy underline on the anchored lines, and a CodeLens (`🦉 Ponder has a question · <Type>` · `Dismiss`; its tooltip is the question) — non-blocking, never steals focus. The marker follows edits above it and clears when its lines change, the file closes, or Ponder is turned off. On Save As, rename or a language change (VS Code closes and reopens the document) it moves to the reopened file when the text matches within 5 s. Clicking the CodeLens, the status bar item or **Show question** opens the side panel beside the code and brings the question's lines into view; focus stays in the editor.
 - **Offer:** when Ponder isn't sure the code is finished (§5), `🦉 Ready for a question?` appears as a CodeLens above it; clicking asks right away. It disappears when typing resumes.
-- **Side panel (Webview, React):** a **Ponder** view in its own activity-bar container (🦉 icon). Header `🦉 PONDER · Session · 14 min`; the conversation (Ponder's messages with an orange border, the learner's in teal, hints dashed, correct answers green); **Show in code** · **Dismiss**; an answer box with ⏎ and a Hint button (off until step 5). When no question is waiting it gives advice that fits: how to ask (⌘⌥P / Ctrl+Alt+P), or "Ponder is off" with **Turn on**, or "needs a model" with the reason and **Set up**. The header's session starts with the first question and again after an hour without one. A badge `1` on the icon when a question is waiting (VS Code only allows it once the panel has been opened in the session). It never opens or takes focus by itself, except after **Ask about this code now** or a clicked "Ready for a question?", when it opens beside the code with the new question and focus stays in the editor. Surfaces and text use `--vscode-*` theme colours; the accents stay orange and teal. A dev page (`npm run panel:dev`, Vite) renders the same components with mock data in dark and light themes.
+- **Side panel (Webview, React):** a **Ponder** view in its own activity-bar container (🦉 icon). Header `🦉 PONDER · Session · 14 min`; the conversation (Ponder's messages with an orange border, the learner's in teal, hints dashed, correct answers green); **Show in code** · **Hint** (greyed out when none are left) · **Not now**; an answer box with ⏎ ("Checking your answer…" while the model checks it); verdicts labelled `✓ Correct`, `Partly right` or `Not quite`, with an **I disagree with this assessment** link under the latest one. When no question is waiting it gives advice that fits: how to ask (⌘⌥P / Ctrl+Alt+P), or "Ponder is off" with **Turn on**, or "needs a model" with the reason and **Set up**. The header's session starts with the first question and again after an hour without one. A badge `1` on the icon when a question is waiting (VS Code only allows it once the panel has been opened in the session). It never opens or takes focus by itself, except after **Ask about this code now** or a clicked "Ready for a question?", when it opens beside the code with the new question and focus stays in the editor. Surfaces and text use `--vscode-*` theme colours; the accents stay orange and teal. A dev page (`npm run panel:dev`, Vite) renders the same components with mock data in dark and light themes.
 - **Hover:** hovering the question's lines shows the question, its type and concept, with Show question · Dismiss. The question text is escaped; the hover's links run only Ponder's own commands.
 - **Commands:**
   - `Ponder: Toggle`

@@ -1,0 +1,52 @@
+import * as vscode from 'vscode';
+import { parseStoredResults, ResultRecord, RESULTS_VERSION, StoredResults } from './resultRecord';
+
+const KEY = 'ponder.results';
+/** Oldest results go first past this many: years of questions, a few hundred KB. */
+export const MAX_RESULTS = 5_000;
+
+/**
+ * Result records (SPEC §8) in the extension's `globalState`: on this computer only, kept across
+ * restarts, never synced (`setKeysForSync` isn't called) and never sent anywhere.
+ */
+export class ResultStore {
+  constructor(
+    private readonly state: vscode.Memento,
+    private readonly log: vscode.LogOutputChannel,
+  ) {}
+
+  all(): ResultRecord[] {
+    return parseStoredResults(this.state.get(KEY));
+  }
+
+  /** Stores a record. Returns it, to mark it disputed later. */
+  async add(record: ResultRecord): Promise<ResultRecord> {
+    const results = [...this.all(), record].slice(-MAX_RESULTS);
+    await this.save(results);
+    this.log.info(`result recorded: ${JSON.stringify(record)}`);
+    return record;
+  }
+
+  /** "I disagree" on a stored record. A record that is gone (reset, or pushed out) is left alone. */
+  async markDisputed(record: ResultRecord): Promise<void> {
+    const results = this.all();
+    // The newest equal record: records hold no IDs, and equal records are interchangeable.
+    const i = results.map((r) => JSON.stringify(r)).lastIndexOf(JSON.stringify(record));
+    if (i === -1) return;
+    results[i] = { ...results[i], disputed: true };
+    await this.save(results);
+    this.log.info(`result disputed: ${JSON.stringify(results[i])}`);
+  }
+
+  /** `Ponder: Reset profile`. Returns how many results were deleted. */
+  async reset(): Promise<number> {
+    const n = this.all().length;
+    await this.state.update(KEY, undefined);
+    this.log.info(`profile reset: ${n} results deleted`);
+    return n;
+  }
+
+  private save(results: ResultRecord[]): Thenable<void> {
+    return this.state.update(KEY, { v: RESULTS_VERSION, results } satisfies StoredResults);
+  }
+}

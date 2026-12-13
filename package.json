@@ -64,6 +64,11 @@
         "command": "ponder.acceptOffer",
         "title": "Ready for a question",
         "category": "Ponder"
+      },
+      {
+        "command": "ponder.resetProfile",
+        "title": "Reset profile",
+        "category": "Ponder"
       }
     ],
     "keybindings": [
@@ -211,6 +216,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "ponder.allowFullSolutions": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "After your last answer to a question, Ponder's feedback may show the fix in one line. Off: Ponder only ever asks and hints, and you find the fix yourself."
         },
         "ponder.openaiCompatible.baseUrl": {
           "type": "string",

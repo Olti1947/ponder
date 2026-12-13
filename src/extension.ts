@@ -19,7 +19,9 @@ import { ApiKeyStore } from './llm/secrets';
 import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
 import { modelFor, TIMING_KEYS } from './settings';
+import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
+import { ResultStore } from './tutor/resultStore';
 import { PanelView } from './ui/panelView';
 import { QuestionPresenter } from './ui/questionPresenter';
 import { PonderStatusBar } from './ui/statusBar';
@@ -162,9 +164,16 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const engine = new QuestionEngine(log, lookupProvider, onProblem);
   const tracker = new ChangeTracker(log, engine);
-  presenter = new QuestionPresenter(log, engine.onDidAsk, tracker.onDidOffer, () => tracker.recordDismissal());
+  const results = new ResultStore(context.globalState, log);
+  // Created right after the presenter; a dismissal reaches it before the question clears.
+  let conversation: Conversation | undefined;
+  presenter = new QuestionPresenter(log, engine.onDidAsk, tracker.onDidOffer, () => {
+    tracker.recordDismissal();
+    conversation?.dismissed();
+  });
   const shown = presenter;
-  const panel = new PanelView(context.extensionUri, shown, () => tracker.recordEngagement('opened the question in code'));
+  conversation = new Conversation(log, shown, engine, results, (why) => tracker.recordEngagement(why));
+  const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'));
   panelView = panel;
   void refresh();
 
@@ -194,7 +203,23 @@ export function activate(context: vscode.ExtensionContext): void {
     tracker,
     engine,
     shown,
+    conversation,
     panel,
+    vscode.commands.registerCommand('ponder.resetProfile', async () => {
+      const n = results.all().length;
+      if (n === 0) {
+        vscode.window.showInformationMessage('Ponder: there are no results to delete.');
+        return;
+      }
+      const choice = await vscode.window.showWarningMessage(
+        `Delete your ${n === 1 ? 'result' : `${n} results`}?`,
+        { modal: true, detail: 'Ponder keeps only how each question went (concept, result, hints), on this computer. This can’t be undone.' },
+        'Delete',
+      );
+      if (choice !== 'Delete') return;
+      await results.reset();
+      vscode.window.showInformationMessage('Ponder: your results are deleted.');
+    }),
     shown.onDidChangeWaiting(() => void refresh()),
     vscode.commands.registerCommand('ponder.showQuestion', async () => {
       if (shown.waiting) tracker.recordEngagement('opened a question');

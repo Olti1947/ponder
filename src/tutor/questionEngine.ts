@@ -1,10 +1,12 @@
 import * as vscode from 'vscode';
 import { buildContext } from '../context/contextBuilder';
+import { parseEvaluation } from '../llm/evaluation';
 import { Analysis, parseAnalysis, Question } from '../llm/prompts';
 import { LLMProvider, ProviderFailure } from '../llm/provider';
 import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
 import { allowedCategories } from './categories';
+import { Evaluation } from './exchange';
 
 /** How an analysis ended. `asked` and `declined` both start the cooldown and move the baseline. */
 export type AnalyzeOutcome = 'asked' | 'declined' | 'stale' | 'failed' | 'busy';
@@ -32,7 +34,12 @@ export interface AskedQuestion {
   doc: vscode.TextDocument;
   /** The text the question was asked about; its anchor refers to these lines. */
   text: string;
+  /** Some of the changed lines were pasted or completed rather than typed (for the result record). */
+  pasted: boolean;
 }
+
+/** A checked answer, or what to tell the learner when it couldn't be checked. */
+export type EvaluateOutcome = { evaluation: Evaluation } | { failed: string };
 
 /** Questions remembered so the model doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
@@ -153,8 +160,46 @@ export class QuestionEngine {
       `question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took}): ${analysis.question}`,
     );
     analysis.hints.forEach((h, i) => this.log.debug(`  hint ${i + 1}: ${h}`));
-    this.asked.fire({ question: analysis, doc: req.doc, text: req.after });
+    this.asked.fire({ question: analysis, doc: req.doc, text: req.after, pasted: req.pastedLines > 0 });
     return 'asked';
+  }
+
+  /**
+   * Checks the learner's answer (SPEC §7). Failures are reported like an analysis's (status bar
+   * for a problem the learner can fix); the learner can send the answer again.
+   */
+  async evaluate(prompt: string, allowFullSolutions: boolean, signal: AbortSignal): Promise<EvaluateOutcome> {
+    let lookup: ProviderLookup;
+    try {
+      lookup = await this.getProvider();
+    } catch (err) {
+      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
+    }
+    if ('reason' in lookup) {
+      this.log.info(`no model to check an answer: ${lookup.reason}`);
+      return { failed: `Ponder has no model to check your answer right now. ${lookup.reason}` };
+    }
+    const { provider } = lookup;
+    // Sizes only: the answer and the code never go to the log.
+    this.log.debug(`checking an answer (${prompt.length} chars) with ${provider.id} · ${provider.model}`);
+    const started = Date.now();
+    let raw: string;
+    try {
+      raw = await provider.evaluate(prompt, signal, allowFullSolutions);
+    } catch (err) {
+      const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
+      if (f.kind !== 'cancelled') this.fail(provider.id, f);
+      return { failed: `Couldn't check your answer (${f.message}). Send it again to retry.` };
+    }
+    const reply = parseEvaluation(raw);
+    if (!reply.ok) {
+      this.fail(provider.id, new ProviderFailure('other', `the model's reply wasn't usable: ${reply.reason}`));
+      return { failed: "Couldn't check your answer: the model's reply wasn't usable. Send it again to retry." };
+    }
+    this.failures = 0;
+    this.onProblem(undefined);
+    this.log.info(`answer checked: ${reply.evaluation.correct} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    return { evaluation: reply.evaluation };
   }
 
   dispose(): void {

@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { EVALUATION_JSON_INSTRUCTIONS, EVALUATION_SCHEMA, evaluationSystemPrompt } from '../../src/llm/evaluation';
 import { ANALYSIS_SCHEMA, SYSTEM_PROMPT } from '../../src/llm/prompts';
 import {
+  ANALYSIS_CALL,
   anthropicRequest,
+  evaluationCall,
   anthropicText,
   supportsEffort,
   httpFailure,
@@ -116,5 +119,32 @@ describe('httpFailure', () => {
   it('a 404 from a custom server points at the base URL, not the model', () => {
     expect(httpFailure(404, '404 page not found', true)).toBe('endpoint');
     expect(httpFailure(404, '404 page not found')).toBe('other');
+  });
+});
+
+describe('evaluation requests', () => {
+  it('send the evaluation prompt and schema instead of the analysis ones', () => {
+    const spec = evaluationCall(false);
+    const a = anthropicRequest('claude-haiku-5-5', 'answer context', spec);
+    expect(a.system).toBe(evaluationSystemPrompt(false));
+    expect(a.output_config?.format).toEqual({ type: 'json_schema', schema: EVALUATION_SCHEMA });
+
+    const { body } = openaiRequest('https://api.openai.com/v1', 'gpt-5-nano', 'answer context', jsonModeOf('openai'), spec);
+    expect(body.response_format).toEqual({ type: 'json_schema', json_schema: { name: 'ponder_evaluation', strict: true, schema: EVALUATION_SCHEMA } });
+  });
+
+  it('spell out the reply shape for vendors without a schema', () => {
+    const { body } = openaiRequest('http://localhost:11434/v1', 'llama3', 'ctx', jsonModeOf('openaiCompatible'), evaluationCall(false));
+    const system = (body.messages as { content: string }[])[0].content;
+    expect(system).toContain(EVALUATION_JSON_INSTRUCTIONS);
+  });
+
+  it('carry the full-solutions setting into the prompt', () => {
+    expect(evaluationCall(true).system).toBe(evaluationSystemPrompt(true));
+    expect(evaluationCall(true).system).not.toBe(evaluationCall(false).system);
+  });
+
+  it('still default to analysis', () => {
+    expect(anthropicRequest('claude-haiku-5-5', 'x').system).toBe(ANALYSIS_CALL.system);
   });
 });

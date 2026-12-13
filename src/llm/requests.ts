@@ -2,6 +2,7 @@
 // so what Ponder sends can be tested without the network.
 
 import type Anthropic from '@anthropic-ai/sdk';
+import { EVALUATION_JSON_INSTRUCTIONS, EVALUATION_SCHEMA, evaluationSystemPrompt } from './evaluation';
 import { ANALYSIS_SCHEMA, JSON_INSTRUCTIONS, SYSTEM_PROMPT } from './prompts';
 import { KeyVendor } from './vendors';
 
@@ -11,17 +12,44 @@ import { KeyVendor } from './vendors';
  */
 const MAX_TOKENS = 4_096;
 
-export function anthropicRequest(model: string, prompt: string): Anthropic.MessageCreateParamsNonStreaming {
+/** One kind of call: its system prompt, its reply schema, and the same shape in words for vendors without a JSON mode. */
+export interface CallSpec {
+  /** Schema name for OpenAI's structured outputs. */
+  name: string;
+  system: string;
+  schema: Record<string, unknown>;
+  jsonInstructions: string;
+}
+
+/** Should Ponder ask, and what (SPEC §7). */
+export const ANALYSIS_CALL: CallSpec = {
+  name: 'ponder_analysis',
+  system: SYSTEM_PROMPT,
+  schema: ANALYSIS_SCHEMA,
+  jsonInstructions: JSON_INSTRUCTIONS,
+};
+
+/** How good was the learner's answer (SPEC §7). */
+export function evaluationCall(allowFullSolutions: boolean): CallSpec {
+  return {
+    name: 'ponder_evaluation',
+    system: evaluationSystemPrompt(allowFullSolutions),
+    schema: EVALUATION_SCHEMA,
+    jsonInstructions: EVALUATION_JSON_INSTRUCTIONS,
+  };
+}
+
+export function anthropicRequest(model: string, prompt: string, spec: CallSpec = ANALYSIS_CALL): Anthropic.MessageCreateParamsNonStreaming {
   return {
     model,
     max_tokens: MAX_TOKENS,
-    system: SYSTEM_PROMPT,
+    system: spec.system,
     messages: [{ role: 'user', content: prompt }],
-    // Structured outputs: the reply is guaranteed to match the schema. Low effort: deciding
-    // on one short question doesn't need deep reasoning, and it keeps cost and latency down.
+    // Structured outputs: the reply is guaranteed to match the schema. Low effort: one short
+    // question or verdict doesn't need deep reasoning, and it keeps cost and latency down.
     output_config: {
       ...(supportsEffort(model) ? { effort: 'low' as const } : {}),
-      format: { type: 'json_schema', schema: ANALYSIS_SCHEMA },
+      format: { type: 'json_schema', schema: spec.schema },
     },
   };
 }
@@ -60,8 +88,8 @@ export function jsonModeOf(vendor: Exclude<KeyVendor, 'anthropic'>): JsonMode {
   return 'object';
 }
 
-export function openaiRequest(baseUrl: string, model: string, prompt: string, mode: JsonMode) {
-  const system = mode === 'schema' ? SYSTEM_PROMPT : `${SYSTEM_PROMPT}\n\n${JSON_INSTRUCTIONS}`;
+export function openaiRequest(baseUrl: string, model: string, prompt: string, mode: JsonMode, spec: CallSpec = ANALYSIS_CALL) {
+  const system = mode === 'schema' ? spec.system : `${spec.system}\n\n${spec.jsonInstructions}`;
   const body: Record<string, unknown> = {
     model,
     messages: [
@@ -70,7 +98,7 @@ export function openaiRequest(baseUrl: string, model: string, prompt: string, mo
     ],
   };
   if (mode === 'schema') {
-    body.response_format = { type: 'json_schema', json_schema: { name: 'ponder_analysis', strict: true, schema: ANALYSIS_SCHEMA } };
+    body.response_format = { type: 'json_schema', json_schema: { name: spec.name, strict: true, schema: spec.schema } };
   } else if (mode === 'object') {
     body.response_format = { type: 'json_object' };
   }

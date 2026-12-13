@@ -19,6 +19,11 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Ask now opens the panel | After **Ask about this code now**, or clicking "Ready for a question?", the panel opens beside your code with the question, and you can keep typing. | 🔄 step 4b | ☐ |
 | The panel tells you what's wrong | With no question, the panel says how to ask, or that Ponder is off (**Turn on**), or that it needs a model (**Set up**). | 🔄 step 4b | ☐ |
 | Open the question | Click the CodeLens or `🦉 Ponder · 1 question` in the status bar: the panel opens beside your code and your cursor stays where it was. | 🔄 step 4b | ☐ |
+| Answer in the panel | Type in the box and press Enter (Shift+Enter for a new line). Ponder says whether you're right, partly right or not yet, and may ask a follow-up. Up to 3 answers per question. | 🔄 step 5 | ☐ |
+| Hints don't cost anything | **Hint** shows the next of up to 3 hints: a nudge, the concept to look up, then the exact spot. Never the fix. | 🔄 step 5 | ☐ |
+| Not now | **Not now** in the panel dismisses the question, like Dismiss above the code. | 🔄 step 5 | ☐ |
+| I disagree | Think Ponder judged your answer wrongly? Click **I disagree with this assessment**: the result is marked as disputed. | 🔄 step 5 | ☐ |
+| Show me the fix | `ponder.allowFullSolutions` (off by default): after your last answer, the feedback may show the fix in one line. | 🔄 step 5 | ☐ |
 | Jump to the question | Click `🦉 Ponder · 1 question` in the status bar to bring the question's lines into view. | ✅ | ☐ |
 
 ## Asking on demand
@@ -51,7 +56,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | One question per cooldown | After a question, Ponder waits for the cooldown (3 min at Medium), even when the model found nothing worth asking. | ✅ | ☐ |
 | Finishing a block counts | Closing a function, class or loop can trigger a question even below the line threshold. | ✅ | ☐ |
 | Debugging pauses Ponder | No questions during a debug session; changes made meanwhile are checked when it ends. | ✅ | ☐ |
-| Back-off | Dismiss 3 questions in a row and the cooldown doubles. | 🕒 step 5 | ☐ |
+| Back-off | Dismiss 3 questions in a row and the cooldown doubles. Answering or taking a hint resets the count. | ✅ | ☐ |
 | Question types | 12 categories in 6 groups (Depth, Bugs, Advice, Performance, Testing, Style). Performance, Testing and Style are off until turned on. | ✅ (setting 🕒 step 6) | ☐ |
 
 ## What counts as "your change"
@@ -76,6 +81,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Gitignored files are never sent | Anything git ignores is skipped. | ✅ | ☐ |
 | Exclude more files | `ponder.excludeGlobs`, e.g. `**/generated/**`. | ✅ | ☐ |
 | Only some languages | `ponder.languages`, e.g. `["python"]`. Markdown, JSON and plain text are ignored unless listed. | ✅ | ☐ |
+| Results, not answers | Ponder keeps only how each question went (concept, type, right/partly/no/dismissed, hints used, language, week), on this computer. Never your answer, your code or the question. **Ponder: Reset profile** deletes it. | 🔄 step 5 | ☐ |
 | Large files are skipped | Files over 10,000 lines. | ✅ | ☐ |
 | Only part of a big file is sent | Files over 300 lines: about 150 lines around the change. | ✅ | ☐ |
 | Where your code goes | The status bar tooltip and the provider picker say who receives your code. | ✅ | ☐ |

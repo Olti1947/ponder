@@ -1,12 +1,18 @@
 import { FailureKind } from './requests';
 import { ProviderId } from './vendors';
 
-/** One model call. Returns the raw reply text; `parseAnalysis` validates it, for every provider alike. */
+/**
+ * One model call. Returns the raw reply text; `parseAnalysis` and `parseEvaluation` validate
+ * it, for every provider alike.
+ */
 export interface LLMProvider {
   readonly id: ProviderId;
   /** The model ID used, for the log. */
   readonly model: string;
+  /** Should Ponder ask about this code, and what? */
   analyze(prompt: string, signal: AbortSignal): Promise<string>;
+  /** How good is the learner's answer? `allowFullSolutions`: the last feedback may show the fix. */
+  evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string>;
 }
 
 /** A failed call, classified so Ponder can say what to fix. */

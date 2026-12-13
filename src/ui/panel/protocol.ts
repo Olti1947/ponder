@@ -16,12 +16,18 @@ export interface PanelState {
   /** When this session started (ms since epoch), for "Session · 14 min"; none before the first question. */
   sessionStartedAt?: number;
   status: PanelStatus;
-  /** The conversation about the waiting question; empty when none is waiting. */
+  /** The conversation about the current question; empty when there is none. */
   messages: PanelMessage[];
-  /** A question is waiting: the panel offers Show in code and Dismiss. */
+  /** A question is waiting in the editor: the panel offers Show in code and Not now. */
   hasQuestion: boolean;
-  /** Answering and hints are on (step 5, #7). Until then the answer box and Hint stay hidden. */
+  /** The exchange is open: the answer box shows. */
   canAnswer: boolean;
+  /** An answer is being checked: the answer box and Hint wait. */
+  checking: boolean;
+  /** Hints still to come; Hint is greyed out at 0. */
+  hintsLeft: number;
+  /** "I disagree" with the latest assessment: offered, or already marked. */
+  dispute?: 'offer' | 'marked';
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -33,6 +39,7 @@ export type FromPanel =
   | { type: 'turnOn' }
   | { type: 'setUp' }
   | { type: 'hint' }
+  | { type: 'disagree' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -52,6 +59,7 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'turnOn':
     case 'setUp':
     case 'hint':
+    case 'disagree':
       return { type: m.type };
     case 'answer': {
       if (typeof m.text !== 'string') return undefined;

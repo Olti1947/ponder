@@ -25,7 +25,7 @@ export interface Question {
 export type Analysis = { ask: false; reason?: string; malformed?: boolean } | ({ ask: true } & Question);
 
 /** A question or hint that talks about the person instead of to them. */
-const THIRD_PERSON = /\bthe (learner|user|student)('s)?\b/i;
+export const THIRD_PERSON = /\bthe (learner|user|student)('s)?\b/i;
 
 /** Longer than this isn't "at most 2 sentences" any more. */
 export const MAX_QUESTION_CHARS = 280;
@@ -142,7 +142,7 @@ export function parseAnalysis(
 }
 
 /** Parses JSON, also when a model wraps it in a code fence or adds a sentence around it. */
-function parseJson(raw: string): unknown {
+export function parseJson(raw: string): unknown {
   const text = raw.trim();
   try {
     return JSON.parse(text);
