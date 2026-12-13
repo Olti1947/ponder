@@ -55,6 +55,9 @@ export class QuestionPresenter implements vscode.Disposable {
   private readonly waitingChanged = new vscode.EventEmitter<void>();
   /** Fires when a question appears or goes away, for the status bar. */
   readonly onDidChangeWaiting = this.waitingChanged.event;
+  private readonly questionChanged = new vscode.EventEmitter<void>();
+  /** Fires when the question appears, goes away or moves to other lines, for the side panel. */
+  readonly onDidChangeQuestion = this.questionChanged.event;
   private readonly disposables: vscode.Disposable[];
 
   constructor(
@@ -68,6 +71,7 @@ export class QuestionPresenter implements vscode.Disposable {
       this.underline,
       this.lensesChanged,
       this.waitingChanged,
+      this.questionChanged,
       onAsk((a) => this.show(a)),
       onOffer((o) => {
         this.offer = o;
@@ -127,6 +131,11 @@ export class QuestionPresenter implements vscode.Disposable {
     return this.shown !== undefined;
   }
 
+  /** The waiting question and its current first line (1-based), for the side panel. */
+  get current(): { question: Question; line: number } | undefined {
+    return this.shown && { question: this.shown.question, line: this.shown.span.start + 1 };
+  }
+
   private show({ question, doc, text }: AskedQuestion): void {
     const span = { start: question.anchor.startLine - 1, end: question.anchor.endLine - 1 };
     // One question at a time: a new one replaces the old.
@@ -136,6 +145,7 @@ export class QuestionPresenter implements vscode.Disposable {
     this.paint();
     this.lensesChanged.fire();
     this.waitingChanged.fire();
+    this.questionChanged.fire();
   }
 
   /** Removes the question from the editor. */
@@ -148,6 +158,7 @@ export class QuestionPresenter implements vscode.Disposable {
     this.paint();
     this.lensesChanged.fire();
     this.waitingChanged.fire();
+    this.questionChanged.fire();
   }
 
   /** "Dismiss": counts toward the back-off (three in a row double the cooldown). */
@@ -175,6 +186,7 @@ export class QuestionPresenter implements vscode.Disposable {
     if (next.start !== this.shown.span.start || next.end !== this.shown.span.end) {
       this.shown.span = next;
       this.lensesChanged.fire();
+      this.questionChanged.fire();
     }
     this.paint();
   }
@@ -222,23 +234,21 @@ export class QuestionPresenter implements vscode.Disposable {
   }
 
   /**
-   * "Show question": brings the question's lines into view and shows the question. Until the
-   * side panel (#6) exists, the question itself appears as a message with a Dismiss button;
-   * this only ever runs because the learner clicked something.
+   * "Show in code": brings the question's lines into view, opening the file if needed. It only
+   * runs because the learner clicked something; it doesn't change their selection.
    */
-  async reveal(): Promise<void> {
+  async revealCode(): Promise<void> {
     const s = this.shown;
-    if (!s) {
-      vscode.window.showInformationMessage('Ponder: no question is waiting.');
-      return;
-    }
+    if (!s) return;
     const range = new vscode.Range(s.span.start, 0, s.span.end, 0);
-    const editor =
-      vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === s.uri.toString()) ??
-      (await vscode.window.showTextDocument(s.uri, { preview: false }));
-    editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-    const choice = await vscode.window.showInformationMessage(`🦉 ${s.question.question}`, 'Dismiss');
-    if (choice === 'Dismiss' && this.shown === s) this.dismiss();
+    try {
+      const editor =
+        vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === s.uri.toString()) ??
+        (await vscode.window.showTextDocument(s.uri, { preview: false }));
+      editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    } catch {
+      vscode.window.showWarningMessage("Ponder: the question's file can't be opened any more. Dismiss the question to clear it.");
+    }
   }
 
   dispose(): void {
