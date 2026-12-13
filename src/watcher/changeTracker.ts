@@ -400,9 +400,10 @@ export class ChangeTracker implements vscode.Disposable {
     pastedLines: number,
     trigger: Trigger,
     focus?: { startLine: number; endLine: number } | 'file',
+    another = false,
   ): Promise<AnalyzeOutcome> {
     const outcome = await this.engine.analyze(
-      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus, trigger },
+      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus, trigger, another },
       this.shutdown.signal,
       // The cooldown starts when a call really starts, so other files wait instead of calling
       // meanwhile. A reply of {"ask": false} keeps it running too: at most one call per window.
@@ -468,8 +469,12 @@ export class ChangeTracker implements vscode.Disposable {
    * the cooldown. With a selection the question is about those lines; without one, about the
    * whole file. Starts the cooldown like any question.
    */
-  async askNow(editor: vscode.TextEditor): Promise<AskNowOutcome> {
-    this.recordEngagement('asked for a question');
+  /**
+   * `another`: "Ask me another" after a question ended. The selection is ignored (it is usually
+   * the one the last question was asked about), and the model is told to ask about something else.
+   */
+  async askNow(editor: vscode.TextEditor, another = false): Promise<AskNowOutcome> {
+    this.recordEngagement(another ? 'asked for another question' : 'asked for a question');
     const doc = editor.document;
     const watch = this.files.get(key(doc));
     if (!watch) return 'not-watched';
@@ -484,10 +489,10 @@ export class ChangeTracker implements vscode.Disposable {
     // A selection ending at the start of a line (whole lines selected) doesn't include that line.
     const lastLine = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line - 1 : sel.end.line;
     // Nothing selected means the whole file.
-    const focus = sel.isEmpty ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
+    const focus = sel.isEmpty || another ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
     // A file too long to send whole is cut around the latest change, else around the cursor.
     const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
-    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), 'asked', focus);
+    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), 'asked', focus, another);
   }
 
   /**

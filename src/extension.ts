@@ -189,12 +189,14 @@ export function activate(context: vscode.ExtensionContext): void {
   void refresh();
 
   /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
-  const reportOutcome = async (outcome: AskNowOutcome): Promise<void> => {
+  const reportOutcome = async (outcome: AskNowOutcome, another = false): Promise<void> => {
     // A question shows itself in the editor: no message needed.
     if (outcome === 'asked') return;
     const messages: Record<Exclude<AskNowOutcome, 'asked'>, string> = {
       off: 'Ponder is off. Turn it on from the status bar to get questions.',
-      declined: 'Nothing worth asking about here right now.',
+      declined: another
+        ? 'Ponder has nothing new to ask about this file right now. Write some more code, or select other lines and ask.'
+        : 'Nothing worth asking about here right now.',
       stale: 'The code changed while Ponder was thinking. Try again.',
       failed: "Ponder couldn't get a question. The log says why.",
       busy: 'Ponder is already preparing a question. Try again in a moment.',
@@ -220,6 +222,17 @@ export function activate(context: vscode.ExtensionContext): void {
       vscode.commands.registerCommand(`ponder.panel.minimize.${where}`, () => panel.minimize(where)),
       vscode.commands.registerCommand(`ponder.panel.close.${where}`, () => panel.close(where)),
     ]),
+    // "Ask me another" in the panel: something other than the last question in this file.
+    vscode.commands.registerCommand('ponder.askAnother', async () => {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || !readSettings().enabled) return;
+      const outcome = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },
+        () => tracker.askNow(editor, true),
+      );
+      if (outcome === 'asked') await panel.show();
+      await reportOutcome(outcome, true);
+    }),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
       const n = results.all().length;
       if (n === 0) {

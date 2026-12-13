@@ -78,7 +78,9 @@ For each analysis call, build a compact context:
 - The **diff** of what changed since the last analysis (most important signal).
 - How many changed lines were **pasted or completed** rather than typed, so the model asks whether the learner understands that code ("What does this snippet do when `xs` is empty?") instead of why they chose it.
 - Language ID and file path.
-- Session memory: the last ~5 questions asked and the user's answers (to avoid repeats and build on misunderstandings).
+- Session memory: the last ~5 questions asked and the user's answers (to avoid repeats and build on misunderstandings). Each earlier question is listed with its type, concept and lines (`[bug · mutable default arguments · lines 1–3] …`), and the model is told not to ask about the same thing again, even reworded or if the code still has that problem.
+- **Repeats are dropped by Ponder too** (`repeats.ts`): a new question in the same file with the same concept, or the same question type on overlapping lines, as one of the session's last 30 is discarded like a declined one. Not when the learner selected lines and asked about them on purpose.
+- **Ask me another** (after an exchange ends) ignores the selection, asks about the whole file (or ~150 lines around the cursor), and tells the model to pick a different concept and part of the code than the last question. With nothing new: "Ponder has nothing new to ask about this file right now".
 - Learner profile (see §8): skill level, topics they struggle with, muted categories.
 - Optional: user's stated goal for the session ("I'm learning recursion").
 

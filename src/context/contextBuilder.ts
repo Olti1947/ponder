@@ -2,6 +2,7 @@
 
 import { structuredPatch } from 'diff';
 import { Category } from '../tutor/categories';
+import { AskedBefore } from '../tutor/repeats';
 
 /** A file this long or shorter is sent whole. */
 export const MAX_WHOLE_FILE = 300;
@@ -25,7 +26,9 @@ export interface ContextInput {
   /** Changed lines that were pasted or completed rather than typed. */
   pastedLines: number;
   /** Questions asked earlier this session, most recent last. */
-  recentQuestions: readonly string[];
+  recentQuestions: readonly AskedBefore[];
+  /** "Ask me another": the last question in this file, to ask about something else. */
+  another?: AskedBefore;
   /** Question categories the learner hasn't turned off, in priority order. */
   categories: readonly Category[];
   /**
@@ -87,9 +90,23 @@ export function buildContext(input: ContextInput): AnalysisContext {
         `Ask whether they understand that code, not why they chose it.`,
     );
   }
+  if (input.another) {
+    const { concept, anchor } = input.another;
+    parts.push(
+      `They asked for another question: ask about a different concept and a different part of the code than your last question ` +
+        `(${concept || input.another.category}, lines ${anchor.startLine}–${anchor.endLine}). If nothing else is worth asking about, answer {"ask": false}.`,
+    );
+  }
   if (input.recentQuestions.length > 0) {
-    const list = input.recentQuestions.map((q) => `- ${q}`).join('\n');
-    parts.push(`Questions already asked this session (don't repeat them):\n${list}`);
+    const list = input.recentQuestions
+      .map((q) => {
+        const where = q.path === input.path ? `lines ${q.anchor.startLine}–${q.anchor.endLine}` : 'another file';
+        return `- [${q.category} · ${q.concept || 'no concept'} · ${where}] ${q.question}`;
+      })
+      .join('\n');
+    parts.push(
+      `Questions already asked this session. Don't ask about the same thing again, even reworded, and even if the code still has that problem:\n${list}`,
+    );
   }
   return { prompt: parts.join('\n\n'), window, lineCount };
 }

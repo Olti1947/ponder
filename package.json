@@ -105,6 +105,11 @@
         "title": "Close",
         "category": "Ponder",
         "icon": "$(close)"
+      },
+      {
+        "command": "ponder.askAnother",
+        "title": "Ask me another",
+        "category": "Ponder"
       }
     ],
     "keybindings": [
@@ -154,6 +159,10 @@
         },
         {
           "command": "ponder.panel.close.panel",
+          "when": "false"
+        },
+        {
+          "command": "ponder.askAnother",
           "when": "false"
         }
       ],

@@ -93,7 +93,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   /** "Ask me another": a new question about the same file, like Ask about this code now. */
   private async askAnother(): Promise<void> {
     await this.showQuestionCode();
-    await vscode.commands.executeCommand('ponder.askNow');
+    await vscode.commands.executeCommand('ponder.askAnother');
   }
 
   /** Focuses the editor with the last question's file, its lines in view. The selection stays. */

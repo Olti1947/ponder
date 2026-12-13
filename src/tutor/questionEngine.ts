@@ -7,6 +7,7 @@ import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
 import { allowedCategories } from './categories';
 import { Evaluation } from './exchange';
+import { AskedBefore, isRepeat } from './repeats';
 import { Trigger } from './resultRecord';
 
 /** How an analysis ended. `asked` and `declined` both start the cooldown and move the baseline. */
@@ -23,6 +24,8 @@ export interface AnalyzeRequest {
   focus?: { startLine: number; endLine: number } | 'file';
   /** How the question came: Ponder on its own, an accepted offer, or Ask now (for the result record). */
   trigger: Trigger;
+  /** "Ask me another": something other than the last question in this file. */
+  another?: boolean;
 }
 
 /** A provider ready to call, or why there is none. */
@@ -45,8 +48,10 @@ export interface AskedQuestion {
 /** A checked answer, or what to tell the learner when it couldn't be checked. */
 export type EvaluateOutcome = { evaluation: Evaluation } | { failed: string };
 
-/** Questions remembered so the model doesn't repeat them (SPEC §6). */
+/** Questions shown to the model so it doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
+/** Questions Ponder itself checks new ones against: a session's worth. */
+const REMEMBERED_QUESTIONS = 30;
 /** Failures in a row, of any kind, before the status bar shows a problem: Ponder isn't working. */
 const FAILURES_BEFORE_PROBLEM = 3;
 
@@ -55,7 +60,8 @@ const FAILURES_BEFORE_PROBLEM = 3;
  * and keeps the last questions. Step 4 shows the question; until then it goes to the log.
  */
 export class QuestionEngine {
-  private readonly recent: string[] = [];
+  /** Earlier questions this session, most recent last. */
+  private readonly recent: AskedBefore[] = [];
   private busy = false;
   private failures = 0;
   private readonly asked = new vscode.EventEmitter<AskedQuestion>();
@@ -117,7 +123,8 @@ export class QuestionEngine {
       after: req.after,
       addedLines: req.addedLines,
       pastedLines: req.pastedLines,
-      recentQuestions: this.recent,
+      recentQuestions: this.recent.slice(-RECENT_QUESTIONS),
+      another: req.another ? [...this.recent].reverse().find((q) => q.path === name) : undefined,
       categories,
       focus: req.focus,
     });
@@ -157,8 +164,19 @@ export class QuestionEngine {
       return 'stale';
     }
 
-    this.recent.push(analysis.question);
-    if (this.recent.length > RECENT_QUESTIONS) this.recent.shift();
+    // A reworded repeat is dropped, unless the learner selected those lines on purpose.
+    const chosenLines = req.focus !== undefined && req.focus !== 'file';
+    const repeated = chosenLines ? undefined : isRepeat(analysis, name, this.recent);
+    if (repeated) {
+      this.log.info(
+        `dropped a repeat on ${name}: ${analysis.category} · ${analysis.concept} (lines ${analysis.anchor.startLine}–${analysis.anchor.endLine}) ` +
+          `repeats ${repeated.category} · ${repeated.concept} (lines ${repeated.anchor.startLine}–${repeated.anchor.endLine})`,
+      );
+      return 'declined';
+    }
+
+    this.recent.push({ path: name, category: analysis.category, concept: analysis.concept, anchor: analysis.anchor, question: analysis.question });
+    if (this.recent.length > REMEMBERED_QUESTIONS) this.recent.shift();
     const { anchor } = analysis;
     this.log.info(
       `question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took}): ${analysis.question}`,
