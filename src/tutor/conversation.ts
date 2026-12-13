@@ -3,11 +3,12 @@ import { readSettings } from '../config';
 import { Question } from '../llm/prompts';
 import { CurrentQuestion, QuestionPresenter } from '../ui/questionPresenter';
 import { buildEvaluationPrompt } from './answerEvaluator';
-import { answer, dispute, Ending, evaluated, evaluationFailed, Exchange, hint, resultOf, startExchange } from './exchange';
+import { addReview, answer, dispute, Ending, evaluated, evaluationFailed, Exchange, hint, needsReview, resultOf, startExchange } from './exchange';
 import { PanelConversation } from './panelState';
 import { QuestionEngine } from './questionEngine';
 import { buildRecord, ResultRecord } from './resultRecord';
 import { ResultStore } from './resultStore';
+import { reviewTurn } from './reviewLinks';
 
 interface Active {
   question: Question;
@@ -144,12 +145,19 @@ export class Conversation implements vscode.Disposable {
     // The question went away (or was replaced) while the answer was being checked.
     if (this.active !== a || this.abort.signal.aborted) return;
     a.exchange = 'evaluation' in outcome ? evaluated(a.exchange, outcome.evaluation) : evaluationFailed(a.exchange, outcome.failed);
+    // Out of answers and still not right: what to read up on, with links Ponder builds.
+    if (needsReview(a.exchange)) a.exchange = addReview(a.exchange, reviewTurn(a.question, a.language, a.exchange.review));
     if (a.exchange.done) {
       this.finish(a, 'answered');
       // Answered: the question leaves the editor; the conversation stays in the panel.
       this.presenter.clear('answered');
     }
     this.changed.fire();
+  }
+
+  /** Whether the panel may open this URL: only a link Ponder built for the current conversation. */
+  isOwnLink(url: string): boolean {
+    return this.active?.exchange.turns.some((t) => t.kind === 'review' && t.links.some((l) => l.url === url)) ?? false;
   }
 
   /** "I disagree" with the latest assessment: marks the result, stored or still to come. */

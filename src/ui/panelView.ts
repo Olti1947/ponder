@@ -102,7 +102,10 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       else if (msg.type === 'hint') this.conversation.hint();
       else if (msg.type === 'answer') void this.conversation.answer(msg.text);
       else if (msg.type === 'disagree') void this.conversation.disagree();
-      else if (msg.type === 'cancelClose') {
+      else if (msg.type === 'openLink') {
+        // Only links Ponder built itself (https, fixed documentation sites), never one from elsewhere.
+        if (this.conversation.isOwnLink(msg.url)) void vscode.env.openExternal(vscode.Uri.parse(msg.url, true));
+      } else if (msg.type === 'cancelClose') {
         this.closing = undefined;
         this.update();
       } else if (msg.type === 'confirmClose' && this.closing) {

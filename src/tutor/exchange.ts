@@ -2,6 +2,7 @@
 // result it leaves. Pure: no `vscode`. Every function returns a new state.
 
 import { hintsLeft, nextHint } from './hintLadder';
+import type { ReviewTurn } from './reviewLinks';
 
 export type Verdict = 'yes' | 'partly' | 'no';
 
@@ -12,6 +13,8 @@ export interface Evaluation {
   feedback: string;
   /** A question that takes them a step further. */
   followUp?: string;
+  /** After a last answer that still isn't right: one sentence on what to read up on. */
+  review?: string;
 }
 
 export type Turn =
@@ -19,7 +22,9 @@ export type Turn =
   | { kind: 'hint'; text: string; label: string }
   | { kind: 'verdict'; evaluation: Evaluation }
   /** The answer couldn't be checked (no model, a failed call, an unusable reply). It doesn't count. */
-  | { kind: 'failed'; text: string };
+  | { kind: 'failed'; text: string }
+  /** After the last answer still wasn't right: what to read up on, with links (`reviewLinks`). */
+  | ReviewTurn;
 
 /** Answers per question, follow-ups included: "max 2–3 turns" (SPEC §3). */
 export const MAX_ANSWERS = 3;
@@ -38,6 +43,8 @@ export interface Exchange {
   readonly done: boolean;
   /** The learner marked an assessment "I disagree". */
   readonly disputed: boolean;
+  /** The model's sentence on what to review, kept from a last answer that wasn't right. */
+  readonly review?: string;
 }
 
 export function startExchange(hints: readonly string[]): Exchange {
@@ -59,9 +66,19 @@ export function evaluated(ex: Exchange, evaluation: Evaluation): Exchange {
   if (!ex.checking) return ex;
   const answers = ex.answers + 1;
   const done = evaluation.correct === 'yes' || answers >= MAX_ANSWERS;
-  const kept: Evaluation =
-    done && evaluation.correct !== 'yes' ? { correct: evaluation.correct, feedback: evaluation.feedback } : evaluation;
-  return { ...ex, turns: [...ex.turns, { kind: 'verdict', evaluation: kept }], answers, verdict: evaluation.correct, checking: false, done };
+  const outOfAnswers = done && evaluation.correct !== 'yes';
+  const { review, followUp, ...rest } = evaluation;
+  // The last answer gets no follow-up (it couldn't be answered); only it may get a review sentence.
+  const kept: Evaluation = outOfAnswers || !followUp ? rest : { ...rest, followUp };
+  return {
+    ...ex,
+    turns: [...ex.turns, { kind: 'verdict', evaluation: kept }],
+    answers,
+    verdict: evaluation.correct,
+    checking: false,
+    done,
+    ...(outOfAnswers && review ? { review } : {}),
+  };
 }
 
 /** Checking the answer failed: the learner can send it again. */
@@ -80,6 +97,15 @@ export function hint(ex: Exchange): Exchange {
 
 export function hintsRemaining(ex: Exchange): number {
   return hintsLeft(ex.hints, ex.hintsShown);
+}
+
+/** Out of answers without a correct one: Ponder suggests what to review, once. */
+export function needsReview(ex: Exchange): boolean {
+  return ex.done && ex.verdict !== undefined && ex.verdict !== 'yes' && !ex.turns.some((t) => t.kind === 'review');
+}
+
+export function addReview(ex: Exchange, review: ReviewTurn): Exchange {
+  return needsReview(ex) ? { ...ex, turns: [...ex.turns, review] } : ex;
 }
 
 /** "I disagree" with the latest assessment. Only once there is one. */

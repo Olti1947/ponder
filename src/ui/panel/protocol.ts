@@ -3,10 +3,12 @@
 
 /** One message in the panel's conversation (design/mockups.html `.msg.ai/.me/.hint/.ok`). */
 export interface PanelMessage {
-  kind: 'ai' | 'me' | 'hint' | 'ok' | 'partly';
+  kind: 'ai' | 'me' | 'hint' | 'ok' | 'partly' | 'review';
   /** Small label above the text, e.g. "Edge case · line 5" or "Hint 1 of 3". */
   label?: string;
   text: string;
+  /** Links to open in the browser ("Worth reviewing"); built by Ponder, never by the model. */
+  links?: { label: string; url: string }[];
 }
 
 /** Whether Ponder can ask right now, so the panel's advice fits (SPEC §9). */
@@ -44,6 +46,7 @@ export type FromPanel =
   | { type: 'disagree' }
   | { type: 'confirmClose' }
   | { type: 'cancelClose' }
+  | { type: 'openLink'; url: string }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -67,6 +70,9 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'confirmClose':
     case 'cancelClose':
       return { type: m.type };
+    case 'openLink':
+      // The extension opens it only if it is one of the links it sent.
+      return typeof m.url === 'string' && m.url.length <= 2_000 ? { type: 'openLink', url: m.url } : undefined;
     case 'answer': {
       if (typeof m.text !== 'string') return undefined;
       const text = m.text.trim();

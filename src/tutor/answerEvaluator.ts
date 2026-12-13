@@ -59,6 +59,8 @@ export function buildEvaluationPrompt(input: EvaluationInput): string {
     `Hints left: ${total === 0 ? 'none (this question has no hints)' : left === 0 ? `none (they have seen all ${total})` : `${left} of ${total}`}. ` +
       `This is answer ${exchange.answers + 1} of ${MAX_ANSWERS}.`,
   );
-  if (exchange.answers + 1 >= MAX_ANSWERS) parts.push('This is their last answer on this question: followUp must be null.');
+  if (exchange.answers + 1 >= MAX_ANSWERS) {
+    parts.push('This is their last answer on this question: followUp must be null. If it still isn’t right, fill in review.');
+  }
   return parts.join('\n\n');
 }

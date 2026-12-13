@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   answer,
   canAnswer,
+  addReview,
   dispute,
   evaluated,
+  needsReview,
   evaluationFailed,
   Exchange,
   hint,
@@ -106,6 +108,43 @@ describe('exchange', () => {
   it('can dispute an assessment, but only once there is one', () => {
     expect(dispute(startExchange(hints)).disputed).toBe(false);
     expect(dispute(turn(startExchange(hints), 'a', 'no')).disputed).toBe(true);
+  });
+});
+
+describe('review after the last answer', () => {
+  const review = { kind: 'review' as const, text: 'Read up on it.', links: [{ label: 'Docs', url: 'https://example.org' }] };
+
+  it('is needed when the third answer still isn’t correct', () => {
+    let ex = startExchange(hints);
+    ex = turn(ex, 'a', 'no', 'q1');
+    ex = turn(ex, 'b', 'no', 'q2');
+    expect(needsReview(ex)).toBe(false);
+    ex = turn(ex, 'c', 'partly');
+    expect(needsReview(ex)).toBe(true);
+    ex = addReview(ex, review);
+    expect(ex.turns.at(-1)).toEqual(review);
+    expect(needsReview(ex)).toBe(false);
+  });
+
+  it('is not needed after a correct answer, even the third', () => {
+    let ex = startExchange(hints);
+    ex = turn(ex, 'a', 'no', 'q1');
+    ex = turn(ex, 'b', 'no', 'q2');
+    ex = turn(ex, 'c', 'yes');
+    expect(needsReview(ex)).toBe(false);
+    expect(addReview(ex, review)).toBe(ex);
+  });
+
+  it('keeps the model’s review sentence only on that last answer', () => {
+    const early = evaluated(answer(startExchange(hints), 'a')!, { correct: 'no', feedback: 'f', followUp: 'q', review: 'Read up.' });
+    expect(early.turns.at(-1)).toEqual({ kind: 'verdict', evaluation: { correct: 'no', feedback: 'f', followUp: 'q' } });
+    expect(early.review).toBeUndefined();
+    let ex = startExchange(hints);
+    ex = turn(ex, 'a', 'no', 'q1');
+    ex = turn(ex, 'b', 'no', 'q2');
+    ex = evaluated(answer(ex, 'c')!, { correct: 'no', feedback: 'f', review: 'How defaults are evaluated.' });
+    expect(ex.review).toBe('How defaults are evaluated.');
+    expect(ex.turns.at(-1)).toEqual({ kind: 'verdict', evaluation: { correct: 'no', feedback: 'f' } });
   });
 });
 

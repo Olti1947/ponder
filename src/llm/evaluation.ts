@@ -5,6 +5,8 @@ import { Evaluation, Verdict } from '../tutor/exchange';
 import { MAX_QUESTION_CHARS, parseJson, THIRD_PERSON } from './prompts';
 
 const VERDICTS: readonly Verdict[] = ['yes', 'partly', 'no'];
+/** Anything that looks like a link. */
+const LINK = /\b(https?:\/\/|www\.)|\b[\w-]+\.(com|org|net|io|dev)\b/i;
 /** Feedback and follow-up: at most 2 sentences each, like a question. */
 const MAX_FEEDBACK_CHARS = MAX_QUESTION_CHARS;
 
@@ -14,6 +16,7 @@ Where you are: your reply appears in Ponder's side panel, next to their code, un
 
 - correct: "yes" if the answer shows they understand the point of the question, "partly" if it is on the right track but misses something important, "no" if it is wrong or doesn't address the question. Judge understanding, not wording, spelling or length.
 - feedback: speak to them directly, as "you". At most 2 sentences. Be encouraging but honest: say what is right, and if something is missing, point at it without giving it away. Never call them "the learner", "the user" or "the student".
+- review: only when this is their last answer and it still isn't right: one sentence (at most 2) naming what to read up on, concretely (e.g. "How Python evaluates default argument values once, when the function is defined."). No links or URLs: Ponder adds links to the documentation itself. Otherwise null.
 - followUp: for "partly" or "no", one short question (at most 2 sentences) that takes them one step closer, using the code's names and line numbers. For "yes", optionally one question to think further about (e.g. how the code should behave instead); otherwise null. If this is their last answer, null.
 - Don't repeat a hint they already got; build on it.
 - If they say they don't know, or are stuck or guessing: correct is "no". Say briefly that not knowing is fine. If hints are left, suggest pressing Hint; if none are left, give them a smaller first step to think about. Then the followUp: a smaller, more concrete question than yours (e.g. what one specific line or call does), not your question in other words.
@@ -42,14 +45,15 @@ export const EVALUATION_SCHEMA: Record<string, unknown> = {
     correct: { type: 'string', enum: [...VERDICTS] },
     feedback: { type: 'string' },
     followUp: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    review: { anyOf: [{ type: 'string' }, { type: 'null' }] },
   },
-  required: ['correct', 'feedback', 'followUp'],
+  required: ['correct', 'feedback', 'followUp', 'review'],
   additionalProperties: false,
 };
 
 /** For providers without a JSON mode: the shape, spelled out in the prompt. */
 export const EVALUATION_JSON_INSTRUCTIONS = `Reply with one JSON object and nothing else:
-{"correct": "yes" | "partly" | "no", "feedback": "…", "followUp": "…" | null}`;
+{"correct": "yes" | "partly" | "no", "feedback": "…", "followUp": "…" | null, "review": "…" | null}`;
 
 export type EvaluationReply = { ok: true; evaluation: Evaluation } | { ok: false; reason: string };
 
@@ -73,5 +77,11 @@ export function parseEvaluation(raw: unknown): EvaluationReply {
   const feedback = usable(r.feedback);
   if (!feedback) return { ok: false, reason: 'feedback is missing, too long, has a code block or talks about "the learner"' };
   const followUp = usable(r.followUp);
-  return { ok: true, evaluation: { correct: r.correct as Verdict, feedback, ...(followUp ? { followUp } : {}) } };
+  // Links are Ponder's to build (`reviewLinks`): a sentence with a URL is dropped.
+  const review = usable(r.review);
+  const safeReview = review && !LINK.test(review) ? review : undefined;
+  return {
+    ok: true,
+    evaluation: { correct: r.correct as Verdict, feedback, ...(followUp ? { followUp } : {}), ...(safeReview ? { review: safeReview } : {}) },
+  };
 }

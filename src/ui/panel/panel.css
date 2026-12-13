@@ -49,6 +49,13 @@ body {
   background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-left: 3px dashed var(--accent);
 }
+.msg.review {
+  background: color-mix(in srgb, var(--teal) 16%, var(--bg));
+  border-left: 3px solid var(--teal);
+}
+.links { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.links a { color: var(--vscode-textLink-foreground, #4fa89c); text-underline-offset: 2px; }
+.links a:hover { color: var(--vscode-textLink-activeForeground, #4fa89c); }
 .msg.ok {
   background: color-mix(in srgb, var(--ok) 16%, var(--bg));
   border-left: 3px solid var(--ok);

@@ -25,6 +25,8 @@ function message(turn: Turn): PanelMessage {
       return { kind: 'hint', label: turn.label, text: turn.text };
     case 'failed':
       return { kind: 'ai', label: 'Not checked', text: turn.text };
+    case 'review':
+      return { kind: 'review', label: '📚 Worth reviewing', text: turn.text, links: turn.links };
     case 'verdict': {
       const { correct, feedback, followUp } = turn.evaluation;
       const text = followUp ? `${feedback} ${followUp}` : feedback;

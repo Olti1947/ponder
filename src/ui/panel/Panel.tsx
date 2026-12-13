@@ -27,7 +27,7 @@ export function Panel({ state, now, send }: Props) {
       {state.messages.length > 0 ? (
         <div className="thread" ref={thread} role="log" aria-live="polite" aria-label="Ponder's question">
           {state.messages.map((m, i) => (
-            <Message key={i} message={m} />
+            <Message key={i} message={m} send={send} />
           ))}
           {state.checking && <div className="msg checking">Checking your answer…</div>}
           {state.dispute === 'offer' && (
@@ -82,11 +82,29 @@ export function Panel({ state, now, send }: Props) {
   );
 }
 
-function Message({ message }: { message: PanelMessage }) {
+function Message({ message, send }: { message: PanelMessage; send: (msg: FromPanel) => void }) {
   return (
     <div className={`msg ${message.kind}`}>
       {message.label && <small>{message.label}</small>}
       <InlineCode text={message.text} />
+      {message.links && message.links.length > 0 && (
+        <ul className="links">
+          {message.links.map((l) => (
+            <li key={l.url}>
+              <a
+                href={l.url}
+                onClick={(e) => {
+                  // The extension opens it in the browser, after checking it is one of Ponder's links.
+                  e.preventDefault();
+                  send({ type: 'openLink', url: l.url });
+                }}
+              >
+                {l.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Question } from '../../src/llm/prompts';
-import { answer, dispute, evaluated, evaluationFailed, hint, startExchange } from '../../src/tutor/exchange';
+import { addReview, answer, dispute, evaluated, evaluationFailed, hint, startExchange } from '../../src/tutor/exchange';
 import { panelState } from '../../src/tutor/panelState';
 import { MAX_ANSWER_CHARS, parseFromPanel, SESSION_GAP_MS, sessionAfterQuestion, sessionLabel, splitInlineCode } from '../../src/ui/panel/protocol';
 
@@ -49,6 +49,18 @@ describe('panelState', () => {
     ]);
   });
 
+  it('shows what to review, with its links', () => {
+    let ex = startExchange(q.hints);
+    for (const a of ['a', 'b', 'c']) ex = evaluated(answer(ex, a)!, { correct: 'no', feedback: 'No.' });
+    ex = addReview(ex, { kind: 'review', text: 'Read up on empty input.', links: [{ label: 'Python docs', url: 'https://docs.python.org/3/search.html?q=x' }] });
+    expect(panelState(open(ex, false), 0).messages.at(-1)).toEqual({
+      kind: 'review',
+      label: '📚 Worth reviewing',
+      text: 'Read up on empty input.',
+      links: [{ label: 'Python docs', url: 'https://docs.python.org/3/search.html?q=x' }],
+    });
+  });
+
   it('says when an answer couldn’t be checked', () => {
     const ex = evaluationFailed(answer(startExchange(q.hints), 'x')!, "Couldn't check that answer. Try again.");
     expect(panelState(open(ex), 0).messages.at(-1)).toEqual({ kind: 'ai', label: 'Not checked', text: "Couldn't check that answer. Try again." });
@@ -92,11 +104,20 @@ describe('parseFromPanel: only exact shapes from the panel are acted on', () => 
     expect(parseFromPanel({ type: 'answer', text: '  It returns 0  ' })).toEqual({ type: 'answer', text: 'It returns 0' });
   });
 
+  it('accepts a link to open, which the extension checks against the links it sent', () => {
+    expect(parseFromPanel({ type: 'openLink', url: 'https://docs.python.org/3/search.html?q=x' })).toEqual({
+      type: 'openLink',
+      url: 'https://docs.python.org/3/search.html?q=x',
+    });
+  });
+
   it('rejects anything else', () => {
     expect(parseFromPanel(null)).toBeUndefined();
     expect(parseFromPanel('dismiss')).toBeUndefined();
     expect(parseFromPanel({ type: 'runCommand', command: 'workbench.action.files.delete' })).toBeUndefined();
     expect(parseFromPanel({ type: 'answer' })).toBeUndefined();
+    expect(parseFromPanel({ type: 'openLink' })).toBeUndefined();
+    expect(parseFromPanel({ type: 'openLink', url: 42 })).toBeUndefined();
     expect(parseFromPanel({ type: 'answer', text: '   ' })).toBeUndefined();
     expect(parseFromPanel({ type: 'answer', text: 'x'.repeat(MAX_ANSWER_CHARS + 1) })).toBeUndefined();
   });

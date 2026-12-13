@@ -61,6 +61,28 @@ const failed: PanelState = {
     { kind: 'ai', label: 'Not checked', text: "Couldn't check your answer (could not reach Anthropic). Send it again to retry." },
   ],
 };
+/** Three answers, none correct: what to review, with Ponder's links. */
+const outOfAnswers: PanelState = {
+  ...conversation,
+  messages: [
+    { kind: 'ai', label: 'Bug · line 1', text: 'What happens to `roster` when you call `add_student` a second time without passing a list?' },
+    { kind: 'me', text: "I don't know" },
+    { kind: 'ai', label: 'Not quite', text: "It's fine not to know. Press Hint for a nudge, or try this: what does `add_student(\"Ben\")` return right after `add_student(\"Ana\")`?" },
+    { kind: 'me', text: 'A new list with Ben?' },
+    { kind: 'ai', label: 'Not quite', text: 'Not quite: both calls share something. When is `roster=[]` evaluated?' },
+    { kind: 'me', text: 'Every time the function runs?' },
+    { kind: 'partly', label: 'Partly right', text: "You're close: the default is the issue, but it's created once, not on every call." },
+    {
+      kind: 'review',
+      label: '📚 Worth reviewing',
+      text: 'How Python evaluates default argument values once, when the function is defined.',
+      links: [
+        { label: 'Python docs: search for “mutable default arguments”', url: 'https://docs.python.org/3/search.html?q=mutable%20default%20arguments' },
+        { label: 'Search the web for “python mutable default arguments”', url: 'https://duckduckgo.com/?q=python%20mutable%20default%20arguments' },
+      ],
+    },
+  ],
+};
 /** × clicked while the question waits. */
 const confirmingClose: PanelState = { ...partly, confirmingClose: true };
 const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [] };
@@ -73,6 +95,7 @@ const setup: PanelState = {
 const log = (m: unknown) => console.log('[panel → extension]', m);
 const views: [string, PanelState][] = [
   ['Answered (mockups)', conversation],
+  ['Out of answers', outOfAnswers],
   ['New question', questionOnly],
   ['Checking', checking],
   ['Partly right', partly],

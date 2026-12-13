@@ -42,6 +42,24 @@ describe('parseEvaluation', () => {
     expect(parseEvaluation({ correct: 'no', feedback: 'x'.repeat(400) })).toMatchObject({ ok: false });
   });
 
+  it('keeps a sentence on what to review', () => {
+    expect(parseEvaluation({ correct: 'no', feedback: 'Not yet.', followUp: null, review: 'How Python evaluates default values once.' })).toEqual({
+      ok: true,
+      evaluation: { correct: 'no', feedback: 'Not yet.', review: 'How Python evaluates default values once.' },
+    });
+  });
+
+  it('drops a review sentence with a link: Ponder builds the links itself', () => {
+    expect(parseEvaluation({ correct: 'no', feedback: 'Not yet.', review: 'See https://evil.example/x' })).toEqual({
+      ok: true,
+      evaluation: { correct: 'no', feedback: 'Not yet.' },
+    });
+    expect(parseEvaluation({ correct: 'no', feedback: 'Not yet.', review: 'See www.example.com' })).toEqual({
+      ok: true,
+      evaluation: { correct: 'no', feedback: 'Not yet.' },
+    });
+  });
+
   it('drops an unusable follow-up but keeps the verdict', () => {
     expect(parseEvaluation({ correct: 'partly', feedback: 'Close.', followUp: '```\ncode\n```' })).toEqual({
       ok: true,
@@ -52,7 +70,7 @@ describe('parseEvaluation', () => {
 
 describe('evaluation prompt and schema', () => {
   it('requires every field so strict-schema vendors accept it', () => {
-    expect(EVALUATION_SCHEMA.required).toEqual(['correct', 'feedback', 'followUp']);
+    expect(EVALUATION_SCHEMA.required).toEqual(['correct', 'feedback', 'followUp', 'review']);
     expect(EVALUATION_SCHEMA.additionalProperties).toBe(false);
   });
 
@@ -124,6 +142,7 @@ describe('buildEvaluationPrompt', () => {
     for (const a of ['a', 'b']) ex = evaluated(answer(ex, a)!, { correct: 'no', feedback: 'No.' });
     const p = buildEvaluationPrompt({ path: 'a.py', languageId: 'python', lines: file, span: { startLine: 5, endLine: 5 }, question, exchange: answer(ex, 'c')! });
     expect(p).toMatch(/last answer/i);
+    expect(p).toMatch(/review/i);
   });
 
   it('keeps the answer and code from closing the tags they are wrapped in', () => {
