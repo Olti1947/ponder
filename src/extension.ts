@@ -173,6 +173,17 @@ export function activate(context: vscode.ExtensionContext): void {
   });
   const shown = presenter;
   conversation = new Conversation(log, shown, engine, results, (why) => tracker.recordEngagement(why));
+  const talk = conversation;
+  tracker.isAnswering = () => talk.answering;
+  // Automatic questions wait while the learner answers; once they're done, pending changes count again.
+  let wasAnswering = false;
+  context.subscriptions.push(
+    talk.onDidChange(() => {
+      const now = talk.answering;
+      if (wasAnswering && !now) tracker.answeringEnded();
+      wasAnswering = now;
+    }),
+  );
   const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'));
   panelView = panel;
   void refresh();

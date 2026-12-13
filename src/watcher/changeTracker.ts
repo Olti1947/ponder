@@ -37,7 +37,7 @@ const BLOCK_SYMBOLS = new Set([
 ]);
 
 /** Skips that are expected all the time; logged at debug level so the channel stays readable. */
-const QUIET_SKIPS = new Set<SkipReason>(['typing', 'not-code', 'disabled', 'language', 'excluded', 'too-large', 'debugging']);
+const QUIET_SKIPS = new Set<SkipReason>(['typing', 'not-code', 'disabled', 'language', 'excluded', 'too-large', 'debugging', 'answering']);
 
 /** A slow language server must not hold up the decision. */
 const SYMBOL_TIMEOUT_MS = 1_500;
@@ -270,6 +270,17 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   /** Schedules a check for every file with edits no check has looked at yet. */
+  /**
+   * Whether the learner is in the middle of answering a question. Automatic questions and offers
+   * wait meanwhile, so a new question can't replace the one they're working on; Ask now still can.
+   */
+  isAnswering: () => boolean = () => false;
+
+  /** The learner finished answering: changes made meanwhile are looked at now. */
+  answeringEnded(): void {
+    this.checkPending();
+  }
+
   private checkPending(): void {
     const settings = readSettings();
     if (!settings.enabled) return;
@@ -303,6 +314,7 @@ export class ChangeTracker implements vscode.Disposable {
         excluded: isExcluded(doc, settings.excludeGlobs) || watch.gitIgnored === 'ignored' || watch.gitIgnored === 'cannot-check',
         lineCount: doc.lineCount,
         debugging: vscode.debug.activeDebugSession !== undefined,
+        answering: this.isAnswering(),
         msSinceLastEdit: now - watch.lastEditAt,
       },
       this.state,

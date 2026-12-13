@@ -56,6 +56,13 @@ describe('evaluation prompt and schema', () => {
     expect(EVALUATION_SCHEMA.additionalProperties).toBe(false);
   });
 
+  it('explains where the reply appears and what the learner can do next', () => {
+    const p = evaluationSystemPrompt(false);
+    expect(p).toMatch(/side panel/i);
+    expect(p).toMatch(/Hint button/);
+    expect(p).toMatch(/don't know/i);
+  });
+
   it('forbids the fix unless full solutions are allowed', () => {
     expect(evaluationSystemPrompt(false)).toMatch(/never write, fix or complete/i);
     expect(evaluationSystemPrompt(false)).not.toMatch(/may show/i);
@@ -96,6 +103,20 @@ describe('buildEvaluationPrompt', () => {
     expect(p).toContain('You (partly): Half right. What is `len(nums)`?');
     expect(p).toContain('Hint you gave: Try `0 / 0`.');
     expect(p).toContain('<answer>\nZeroDivisionError\n</answer>');
+  });
+
+  it('says how many hints are left, so the feedback can point to the Hint button', () => {
+    const build = (ex: ReturnType<typeof startExchange>) =>
+      buildEvaluationPrompt({ path: 'a.py', languageId: 'python', lines: file, span: { startLine: 5, endLine: 5 }, question, exchange: answer(ex, "I don't know")! });
+    expect(build(startExchange(question.hints))).toContain('Hints left: 3 of 3.');
+    expect(build(hint(startExchange(question.hints)))).toContain('Hints left: 2 of 3.');
+    expect(build(hint(hint(hint(startExchange(question.hints)))))).toContain('Hints left: none (they have seen all 3).');
+    expect(build(startExchange([]))).toContain('Hints left: none (this question has no hints).');
+  });
+
+  it('says how many answers they have left', () => {
+    const p = buildEvaluationPrompt({ path: 'a.py', languageId: 'python', lines: file, span: { startLine: 5, endLine: 5 }, question, exchange: answer(startExchange(question.hints), 'x')! });
+    expect(p).toContain('This is answer 1 of 3.');
   });
 
   it('says when this is their last answer, so no follow-up is asked', () => {

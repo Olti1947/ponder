@@ -1,7 +1,7 @@
 // Builds what Ponder sends to check an answer (SPEC §7): question + code + answer. Pure: no `vscode`.
 
 import { Question } from '../llm/prompts';
-import { Exchange, MAX_ANSWERS } from './exchange';
+import { Exchange, hintsRemaining, MAX_ANSWERS } from './exchange';
 
 /** Lines shown above and below the question's lines. */
 export const EVALUATION_WINDOW = 20;
@@ -53,6 +53,12 @@ export function buildEvaluationPrompt(input: EvaluationInput): string {
   ];
   if (history.length > 0) parts.push(`<conversation>\n${escapeTags(history.join('\n'))}\n</conversation>`);
   parts.push(`Their answer:\n<answer>\n${escapeTags(latest)}\n</answer>`);
+  const total = exchange.hints.length;
+  const left = hintsRemaining(exchange);
+  parts.push(
+    `Hints left: ${total === 0 ? 'none (this question has no hints)' : left === 0 ? `none (they have seen all ${total})` : `${left} of ${total}`}. ` +
+      `This is answer ${exchange.answers + 1} of ${MAX_ANSWERS}.`,
+  );
   if (exchange.answers + 1 >= MAX_ANSWERS) parts.push('This is their last answer on this question: followUp must be null.');
   return parts.join('\n\n');
 }

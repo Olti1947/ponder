@@ -55,6 +55,14 @@ export class Conversation implements vscode.Disposable {
     return a && { question: a.question, line: a.line, exchange: a.exchange, waiting: a.waiting };
   }
 
+  /** The learner answered or took a hint, and the exchange is still open (automatic questions wait). */
+  get answering(): boolean {
+    const a = this.active;
+    if (!a || !a.waiting || a.finished) return false;
+    const ex = a.exchange;
+    return ex.checking || ex.answers > 0 || ex.hintsShown > 0 || ex.turns.length > 0;
+  }
+
   /** The presenter's question appeared, moved, was replaced or went away. */
   private sync(): void {
     const current = this.presenter.current;

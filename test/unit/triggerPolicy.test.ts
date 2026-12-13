@@ -22,6 +22,7 @@ const ready: GateInput = {
   excluded: false,
   lineCount: 120,
   debugging: false,
+  answering: false,
   msSinceLastEdit: 8_000,
 };
 
@@ -37,6 +38,7 @@ describe('gate: whether to look at the change at all', () => {
     ['excluded', { excluded: true }],
     ['too-large', { lineCount: 20_000 }],
     ['debugging', { debugging: true }],
+    ['answering', { answering: true }],
     ['typing', { msSinceLastEdit: 7_999 }],
   ])('skips with reason %s', (reason, patch) => {
     expect(gate({ ...ready, ...patch }, INITIAL_STATE, timing, NOW)).toMatchObject({ action: 'skip', reason });

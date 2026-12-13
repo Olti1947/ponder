@@ -23,6 +23,8 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Hints don't cost anything | **Hint** shows the next of up to 3 hints: a nudge, the concept to look up, then the exact spot. Never the fix. | 🔄 step 5 | ☐ |
 | Minimize and close | **−** in the panel's title bar hides it; the question stays (margin, status bar, badge). **×** asks first when a question is waiting, because closing dismisses it. | 🔄 step 5 | ☐ |
 | Long answers | The answer box grows as you write, up to about 6 lines; Shift+Enter starts a new line. | 🔄 step 5 | ☐ |
+| Answering holds new questions | While you're working on a question (you answered or took a hint), Ponder won't ask a new one by itself, so your conversation isn't replaced. Ask now still asks. | 🔄 step 5 | ☐ |
+| "I don't know" is a fine answer | Ponder says so, suggests **Hint** if hints are left, and asks a smaller question. | 🔄 step 5 | ☐ |
 | Not now | **Not now** in the panel dismisses the question, like Dismiss above the code. | 🔄 step 5 | ☐ |
 | I disagree | Think Ponder judged your answer wrongly? Click **I disagree with this assessment**: the result is marked as disputed. | 🔄 step 5 | ☐ |
 | Show me the fix | `ponder.allowFullSolutions` (off by default): after your last answer, the feedback may show the fix in one line. | 🔄 step 5 | ☐ |
