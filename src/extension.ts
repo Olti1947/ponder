@@ -22,7 +22,7 @@ import { modelFor, TIMING_KEYS } from './settings';
 import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { ResultStore } from './tutor/resultStore';
-import { PanelView } from './ui/panelView';
+import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
 import { QuestionPresenter } from './ui/questionPresenter';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
@@ -205,6 +205,10 @@ export function activate(context: vscode.ExtensionContext): void {
     shown,
     conversation,
     panel,
+    ...PANEL_LOCATIONS.flatMap((where) => [
+      vscode.commands.registerCommand(`ponder.panel.minimize.${where}`, () => panel.minimize(where)),
+      vscode.commands.registerCommand(`ponder.panel.close.${where}`, () => panel.close(where)),
+    ]),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
       const n = results.all().length;
       if (n === 0) {

@@ -21,6 +21,8 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Open the question | Click the CodeLens or `🦉 Ponder · 1 question` in the status bar: the panel opens beside your code and your cursor stays where it was. | 🔄 step 4b | ☐ |
 | Answer in the panel | Type in the box and press Enter (Shift+Enter for a new line). Ponder says whether you're right, partly right or not yet, and may ask a follow-up. Up to 3 answers per question. | 🔄 step 5 | ☐ |
 | Hints don't cost anything | **Hint** shows the next of up to 3 hints: a nudge, the concept to look up, then the exact spot. Never the fix. | 🔄 step 5 | ☐ |
+| Minimize and close | **−** in the panel's title bar hides it; the question stays (margin, status bar, badge). **×** asks first when a question is waiting, because closing dismisses it. | 🔄 step 5 | ☐ |
+| Long answers | The answer box grows as you write, up to about 6 lines; Shift+Enter starts a new line. | 🔄 step 5 | ☐ |
 | Not now | **Not now** in the panel dismisses the question, like Dismiss above the code. | 🔄 step 5 | ☐ |
 | I disagree | Think Ponder judged your answer wrongly? Click **I disagree with this assessment**: the result is marked as disputed. | 🔄 step 5 | ☐ |
 | Show me the fix | `ponder.allowFullSolutions` (off by default): after your last answer, the feedback may show the fix in one line. | 🔄 step 5 | ☐ |

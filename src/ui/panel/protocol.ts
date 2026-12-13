@@ -28,6 +28,8 @@ export interface PanelState {
   hintsLeft: number;
   /** "I disagree" with the latest assessment: offered, or already marked. */
   dispute?: 'offer' | 'marked';
+  /** The learner clicked × while a question waits: closing would dismiss it, so the panel asks first. */
+  confirmingClose?: boolean;
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -40,6 +42,8 @@ export type FromPanel =
   | { type: 'setUp' }
   | { type: 'hint' }
   | { type: 'disagree' }
+  | { type: 'confirmClose' }
+  | { type: 'cancelClose' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -60,6 +64,8 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'setUp':
     case 'hint':
     case 'disagree':
+    case 'confirmClose':
+    case 'cancelClose':
       return { type: m.type };
     case 'answer': {
       if (typeof m.text !== 'string') return undefined;

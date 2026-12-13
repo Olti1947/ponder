@@ -10,6 +10,15 @@ import { QuestionPresenter } from './questionPresenter';
  * waiting question and never opens or takes focus by itself; a badge on the icon says a
  * question is waiting. The learner answers, takes hints and disagrees here (`Conversation`).
  */
+/** Where the learner put the panel: the primary or secondary sidebar, or the bottom panel. */
+export type PanelLocation = 'sidebar' | 'secondary' | 'panel';
+export const PANEL_LOCATIONS: readonly PanelLocation[] = ['sidebar', 'secondary', 'panel'];
+const CLOSE_COMMAND: Record<PanelLocation, string> = {
+  sidebar: 'workbench.action.closeSidebar',
+  secondary: 'workbench.action.closeAuxiliaryBar',
+  panel: 'workbench.action.closePanel',
+};
+
 export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'ponder.panel';
   private view?: vscode.WebviewView;
@@ -18,6 +27,8 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   private lastQuestionAt?: number;
   private lastQuestion?: Question;
   private status: PanelStatus = { kind: 'ready' };
+  /** × was clicked while a question waits: where to close once the learner agrees to dismiss it. */
+  private closing?: PanelLocation;
   private readonly disposables: vscode.Disposable[];
 
   constructor(
@@ -41,7 +52,28 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     this.update();
   }
 
+  /** Minimize (−): hides the panel's area. The question stays in the editor, status bar and badge. */
+  async minimize(where: PanelLocation): Promise<void> {
+    this.closing = undefined;
+    await vscode.commands.executeCommand(CLOSE_COMMAND[where]);
+  }
+
+  /**
+   * Close (×): with a question waiting, the panel first asks (inline, not a modal dialog) whether
+   * to dismiss it; without one, it just hides the panel's area.
+   */
+  async close(where: PanelLocation): Promise<void> {
+    if (!this.presenter.waiting) {
+      await this.minimize(where);
+      return;
+    }
+    this.closing = where;
+    this.update();
+  }
+
   private questionChanged(): void {
+    // The question went away by itself: nothing left to confirm.
+    if (!this.presenter.waiting) this.closing = undefined;
     const question = this.presenter.current?.question;
     if (question && question !== this.lastQuestion) {
       const now = Date.now();
@@ -70,6 +102,15 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       else if (msg.type === 'hint') this.conversation.hint();
       else if (msg.type === 'answer') void this.conversation.answer(msg.text);
       else if (msg.type === 'disagree') void this.conversation.disagree();
+      else if (msg.type === 'cancelClose') {
+        this.closing = undefined;
+        this.update();
+      } else if (msg.type === 'confirmClose' && this.closing) {
+        const where = this.closing;
+        this.closing = undefined;
+        this.presenter.dismiss();
+        void vscode.commands.executeCommand(CLOSE_COMMAND[where]);
+      }
     });
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
@@ -92,7 +133,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     if (!this.view) return;
     void this.view.webview.postMessage({
       type: 'state',
-      state: panelState(this.conversation.view, this.sessionStartedAt, this.status),
+      state: { ...panelState(this.conversation.view, this.sessionStartedAt, this.status), ...(this.closing ? { confirmingClose: true } : {}) },
     } satisfies ToPanel);
     this.view.badge = this.presenter.waiting ? { value: 1, tooltip: '1 question' } : undefined;
   }

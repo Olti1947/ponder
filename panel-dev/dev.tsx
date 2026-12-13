@@ -61,6 +61,8 @@ const failed: PanelState = {
     { kind: 'ai', label: 'Not checked', text: "Couldn't check your answer (could not reach Anthropic). Send it again to retry." },
   ],
 };
+/** × clicked while the question waits. */
+const confirmingClose: PanelState = { ...partly, confirmingClose: true };
 const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [] };
 const off: PanelState = { ...empty, status: { kind: 'off' } };
 const setup: PanelState = {
@@ -76,6 +78,7 @@ const views: [string, PanelState][] = [
   ['Partly right', partly],
   ['Hints used, disputed', hintsUsed],
   ['Not checked', failed],
+  ['Close: confirm', confirmingClose],
   ['No question', empty],
   ['Ponder off', off],
   ['Needs a model', setup],

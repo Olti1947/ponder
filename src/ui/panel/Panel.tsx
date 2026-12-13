@@ -1,7 +1,7 @@
 // The side panel (design/mockups.html `.panel`). Rendered in VS Code's webview and, with mock
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
-import { KeyboardEvent, useState } from 'react';
+import { KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
 import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
 
 interface Props {
@@ -11,6 +11,12 @@ interface Props {
 }
 
 export function Panel({ state, now, send }: Props) {
+  const thread = useRef<HTMLDivElement>(null);
+  // Like a chat: a new message, "Checking…" or the dispute note scrolls into view (no focus change).
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [state.messages.length, state.checking, state.dispute]);
   return (
     <div className="ponder">
       <header className="ph">
@@ -19,7 +25,7 @@ export function Panel({ state, now, send }: Props) {
       </header>
 
       {state.messages.length > 0 ? (
-        <div className="thread" role="log" aria-live="polite" aria-label="Ponder's question">
+        <div className="thread" ref={thread} role="log" aria-live="polite" aria-label="Ponder's question">
           {state.messages.map((m, i) => (
             <Message key={i} message={m} />
           ))}
@@ -35,7 +41,21 @@ export function Panel({ state, now, send }: Props) {
         <Empty status={state.status} send={send} />
       )}
 
-      {state.hasQuestion && (
+      {state.confirmingClose && (
+        <div className="confirm" role="alert">
+          <p>Closing the panel dismisses this question. Close it anyway?</p>
+          <div className="actions">
+            <button type="button" onClick={() => send({ type: 'confirmClose' })}>
+              Dismiss and close
+            </button>
+            <button type="button" className="secondary" onClick={() => send({ type: 'cancelClose' })}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.hasQuestion && !state.confirmingClose && (
         <div className="actions">
           <button type="button" className="secondary" onClick={() => send({ type: 'showInCode' })}>
             Show in code
@@ -121,6 +141,14 @@ function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) =
 
 function AnswerBox({ send, checking }: { send: (msg: FromPanel) => void; checking: boolean }) {
   const [text, setText] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Grows with what is typed (up to the CSS max-height, then scrolls) and shrinks after sending.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   const submit = () => {
     if (!text.trim() || checking) return;
     send({ type: 'answer', text });
@@ -146,6 +174,7 @@ function AnswerBox({ send, checking }: { send: (msg: FromPanel) => void; checkin
       </label>
       <textarea
         id="ponder-answer"
+        ref={box}
         rows={1}
         placeholder="Type your answer…"
         maxLength={MAX_ANSWER_CHARS}

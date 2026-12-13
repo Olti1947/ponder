@@ -86,7 +86,7 @@ describe('panelState', () => {
 
 describe('parseFromPanel: only exact shapes from the panel are acted on', () => {
   it('accepts the known messages', () => {
-    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree'] as const) {
+    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree', 'confirmClose', 'cancelClose'] as const) {
       expect(parseFromPanel({ type, extra: 'ignored' })).toEqual({ type });
     }
     expect(parseFromPanel({ type: 'answer', text: '  It returns 0  ' })).toEqual({ type: 'answer', text: 'It returns 0' });
