@@ -7,6 +7,7 @@ import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
 import { readSettings } from '../config';
 import { allowedCategories } from './categories';
+import { LearnerSummary } from './learnerProfile';
 import { Evaluation } from './exchange';
 import { AskedBefore, isRepeat } from './repeats';
 import { Trigger } from './resultRecord';
@@ -73,6 +74,8 @@ export class QuestionEngine {
     private readonly log: vscode.LogOutputChannel,
     private readonly getProvider: () => Promise<ProviderLookup>,
     private readonly onProblem: (problem: Problem) => void,
+    /** What to tell the model about the learner (labels only), or nothing yet. */
+    private readonly learner: () => LearnerSummary | undefined = () => undefined,
   ) {}
 
   /** `onStart` runs when the model call really starts (not when it's busy or there's no model). */
@@ -132,6 +135,7 @@ export class QuestionEngine {
       another: req.another ? [...this.recent].reverse().find((q) => q.path === name) : undefined,
       categories,
       focus: req.focus,
+      learner: this.learner(),
     });
     // Sizes and ranges only: the code itself never goes to the log.
     this.log.debug(

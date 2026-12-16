@@ -76,6 +76,11 @@
         "category": "Ponder"
       },
       {
+        "command": "ponder.setLevel",
+        "title": "Set your level",
+        "category": "Ponder"
+      },
+      {
         "command": "ponder.resetProfile",
         "title": "Reset profile",
         "category": "Ponder"

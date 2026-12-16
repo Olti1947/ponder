@@ -23,6 +23,8 @@ import { allowedCategories, CATEGORY_TOPIC } from './tutor/categories';
 import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { ResultStore } from './tutor/resultStore';
+import { learnerSummary } from './tutor/learnerProfile';
+import { SelfLevelStore } from './tutor/selfLevelStore';
 import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
 import { ProgressView } from './ui/progressView';
 import { QuestionPresenter } from './ui/questionPresenter';
@@ -164,9 +166,11 @@ export function activate(context: vscode.ExtensionContext): void {
     });
   };
 
-  const engine = new QuestionEngine(log, lookupProvider, onProblem);
-  const tracker = new ChangeTracker(log, engine);
   const results = new ResultStore(context.globalState, log);
+  const selfLevel = new SelfLevelStore(context.globalState, log);
+  // Questions fit the learner: their level and weak and solid topics, as labels (SPEC §6).
+  const engine = new QuestionEngine(log, lookupProvider, onProblem, () => learnerSummary(results.all(), selfLevel.get(), new Date()));
+  const tracker = new ChangeTracker(log, engine);
   // Created right after the presenter; a dismissal reaches it before the question clears.
   let conversation: Conversation | undefined;
   presenter = new QuestionPresenter(log, engine.onDidAsk, tracker.onDidOffer, () => {
@@ -188,8 +192,10 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'));
   panelView = panel;
-  const progress = new ProgressView(context.extensionUri, results);
+  const progress = new ProgressView(context.extensionUri, results, selfLevel);
   void refresh();
+  // Once, on first run: how much they have programmed (non-modal; ignoring it is fine).
+  if (readSettings().enabled) void selfLevel.askOnFirstRun();
 
   /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
   const reportOutcome = async (outcome: AskNowOutcome, another = false): Promise<void> => {
@@ -242,22 +248,28 @@ export function activate(context: vscode.ExtensionContext): void {
       await reportOutcome(outcome, true);
     }),
     results,
+    selfLevel,
     progress,
     vscode.commands.registerCommand('ponder.showProgress', () => progress.show()),
+    vscode.commands.registerCommand('ponder.setLevel', () => selfLevel.pick()),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
+      // The profile: the results and the level the learner gave.
       const n = results.all().length;
-      if (n === 0) {
-        vscode.window.showInformationMessage('Ponder: there are no results to delete.');
+      const level = selfLevel.get();
+      if (n === 0 && !level) {
+        vscode.window.showInformationMessage('Ponder: there is no profile to delete.');
         return;
       }
+      const what = [n > 0 ? (n === 1 ? 'your result' : `your ${n} results`) : '', level ? 'the level you gave' : ''].filter(Boolean).join(' and ');
       const choice = await vscode.window.showWarningMessage(
-        `Delete your ${n === 1 ? 'result' : `${n} results`}?`,
-        { modal: true, detail: 'Ponder keeps only how each question went (concept, result, hints), on this computer. This can’t be undone.' },
+        `Delete ${what}?`,
+        { modal: true, detail: 'Ponder keeps only how each question went (concept, result, hints) and your level, on this computer. This can’t be undone.' },
         'Delete',
       );
       if (choice !== 'Delete') return;
       await results.reset();
-      vscode.window.showInformationMessage('Ponder: your results are deleted.');
+      await selfLevel.set(undefined);
+      vscode.window.showInformationMessage('Ponder: your profile is deleted.');
     }),
     shown.onDidChangeWaiting(() => void refresh()),
     vscode.commands.registerCommand('ponder.showQuestion', async () => {

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { progressStats } from '../tutor/progressStats';
 import { ResultStore } from '../tutor/resultStore';
+import { SelfLevelStore } from '../tutor/selfLevelStore';
 import { parseFromProgress, ToProgress } from './progress/protocol';
 
 /**
@@ -15,8 +16,9 @@ export class ProgressView implements vscode.Disposable {
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly store: ResultStore,
+    private readonly selfLevel: SelfLevelStore,
   ) {
-    this.disposables = [store.onDidChange(() => this.update())];
+    this.disposables = [store.onDidChange(() => this.update()), selfLevel.onDidChange(() => this.update())];
   }
 
   show(): void {
@@ -36,6 +38,7 @@ export class ProgressView implements vscode.Disposable {
       const msg = parseFromProgress(raw);
       if (msg?.type === 'ready') this.update();
       else if (msg?.type === 'resetProfile') void vscode.commands.executeCommand('ponder.resetProfile');
+      else if (msg?.type === 'setLevel') void this.selfLevel.pick();
     });
     panel.onDidDispose(() => {
       if (this.panel === panel) this.panel = undefined;
@@ -44,7 +47,7 @@ export class ProgressView implements vscode.Disposable {
 
   private update(): void {
     if (!this.panel) return;
-    void this.panel.webview.postMessage({ type: 'stats', stats: progressStats(this.store.all()) } satisfies ToProgress);
+    void this.panel.webview.postMessage({ type: 'stats', stats: progressStats(this.store.all()), declared: this.selfLevel.get() } satisfies ToProgress);
   }
 
   private html(webview: vscode.Webview, dist: vscode.Uri): string {

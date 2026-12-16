@@ -55,8 +55,8 @@ const records: ResultRecord[] = [
   rec('security', 'security', 'no', { week: '2026-W51' }),
 ];
 
-const views: [string, ReturnType<typeof progressStats>][] = [
-  ['Results', progressStats(records)],
+const views: [string, ReturnType<typeof progressStats>, ('beginner' | undefined)?][] = [
+  ['Results', progressStats(records), 'beginner'],
   ['Two answers so far', progressStats([records[5], records[6], records[15]])],
   ['No results yet', progressStats([])],
 ];
@@ -64,13 +64,13 @@ const views: [string, ReturnType<typeof progressStats>][] = [
 createRoot(document.getElementById('root')!).render(
   <div className="dev">
     {(['dark', 'light'] as const).flatMap((theme) =>
-      views.map(([name, stats]) => (
+      views.map(([name, stats, declared]) => (
         <figure key={theme + name}>
           <figcaption>
             {name} · {theme}
           </figcaption>
           <div className={`tab theme-${theme}`}>
-            <Progress stats={stats} send={(m) => console.log('[progress → extension]', m)} />
+            <Progress stats={stats} declared={declared} send={(m) => console.log('[progress → extension]', m)} />
           </div>
         </figure>
       )),

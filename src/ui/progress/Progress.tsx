@@ -4,16 +4,19 @@
 
 import { Assessment, LEVEL_LABEL, TREND_LABEL, TrendName } from '../../tutor/levels';
 import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tutor/progressStats';
+import { SELF_LEVEL_LABEL, SelfLevel } from '../../tutor/learnerProfile';
 import { FromProgress } from './protocol';
 
 interface Props {
   stats: ProgressStats;
+  /** The level the learner gave, if any. */
+  declared?: SelfLevel;
   send: (msg: FromProgress) => void;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Progress({ stats, send }: Props) {
+export function Progress({ stats, declared, send }: Props) {
   const o = stats.overall;
   return (
     <div className="progress">
@@ -21,6 +24,8 @@ export function Progress({ stats, send }: Props) {
         <span>🦉 Ponder · Your progress</span>
         {o.asked > 0 && <span>{`${plural(o.asked, 'question')} · ${plural(stats.weeks, 'week')}`}</span>}
       </header>
+
+      <LevelBar declared={declared} stats={stats} send={send} />
 
       {o.asked === 0 ? (
         <div className="empty">
@@ -66,6 +71,41 @@ export function Progress({ stats, send }: Props) {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The level they gave and the one their answers show, and what Ponder does with them: they go
+ * to the model as labels, so questions fit.
+ */
+function LevelBar({ declared, stats, send }: { declared?: SelfLevel; stats: ProgressStats; send: (msg: FromProgress) => void }) {
+  const level = stats.assessment.level;
+  return (
+    <section className="levelbar" aria-label="Your level">
+      <div className="levels">
+        <span>
+          <small>You said</small>
+          <b>{declared ? SELF_LEVEL_LABEL[declared] : 'Not set'}</b>
+        </span>
+        <span>
+          <small>Your answers show</small>
+          {level ? (
+            <b>
+              <span className={`level ${level.level}`}>{LEVEL_LABEL[level.level]}</span> <em>{level.evidence}</em>
+            </b>
+          ) : (
+            <b className="none">{stats.assessment.levelNote}</b>
+          )}
+        </span>
+        <button type="button" onClick={() => send({ type: 'setLevel' })}>
+          {declared ? 'Change your level…' : 'Set your level…'}
+        </button>
+      </div>
+      <p className="note">
+        Ponder pitches its questions with these: it tells the model your level and the names of topics that need practice or are
+        solid. Nothing else from here leaves this computer.
+      </p>
+    </section>
   );
 }
 

@@ -18,6 +18,6 @@ const send = (m: FromProgress) => vscode.postMessage(m);
 root.render(<Progress stats={progressStats([])} send={send} />);
 window.addEventListener('message', (e: MessageEvent<ToProgress>) => {
   if (e.data?.type !== 'stats') return;
-  root.render(<Progress stats={e.data.stats} send={send} />);
+  root.render(<Progress stats={e.data.stats} declared={e.data.declared} send={send} />);
 });
 vscode.postMessage({ type: 'ready' });

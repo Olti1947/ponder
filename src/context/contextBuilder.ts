@@ -2,6 +2,8 @@
 
 import { structuredPatch } from 'diff';
 import { Category } from '../tutor/categories';
+import { LEVEL_LABEL } from '../tutor/levels';
+import { LearnerSummary } from '../tutor/learnerProfile';
 import { AskedBefore } from '../tutor/repeats';
 
 /** A file this long or shorter is sent whole. */
@@ -36,6 +38,8 @@ export interface ContextInput {
    * window centres on them), or `'file'` when nothing was selected.
    */
   focus?: { startLine: number; endLine: number } | 'file';
+  /** What Ponder knows about the learner (`learnerSummary`): labels only. None yet: left out. */
+  learner?: LearnerSummary;
 }
 
 export interface AnalysisContext {
@@ -97,6 +101,10 @@ export function buildContext(input: ContextInput): AnalysisContext {
         `(${concept || input.another.category}, lines ${anchor.startLine}–${anchor.endLine}). If nothing else is worth asking about, answer {"ask": false}.`,
     );
   }
+  const about = learnerLines(input.learner);
+  if (about.length > 0) {
+    parts.push(`About them (computed by Ponder from their past answers; never mention it in the question):\n${about.join('\n')}`);
+  }
   if (input.recentQuestions.length > 0) {
     const list = input.recentQuestions
       .map((q) => {
@@ -109,6 +117,20 @@ export function buildContext(input: ContextInput): AnalysisContext {
     );
   }
   return { prompt: parts.join('\n\n'), window, lineCount };
+}
+
+/** The learner section's lines: level, then topics. Empty when there is nothing to say. */
+function learnerLines(l: LearnerSummary | undefined): string[] {
+  if (!l) return [];
+  const lines: string[] = [];
+  const level = [
+    l.declared ? `They say they are ${l.declared}.` : '',
+    l.overall ? `Their answers so far: ${LEVEL_LABEL[l.overall.level].toLowerCase()} overall (${l.overall.answers} answers).` : '',
+  ].filter(Boolean);
+  if (level.length > 0) lines.push(`- ${level.join(' ')}`);
+  if (l.weak.length > 0) lines.push(`- Needs practice: ${l.weak.join(', ')}.`);
+  if (l.solid.length > 0) lines.push(`- Solid: ${l.solid.join(', ')}.`);
+  return lines;
 }
 
 function clampRange(r: { startLine: number; endLine: number }, lineCount: number) {
