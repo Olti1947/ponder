@@ -19,7 +19,7 @@ import { ApiKeyStore } from './llm/secrets';
 import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
 import { modelFor, TIMING_KEYS, withMuted } from './settings';
-import { allowedCategories, CATEGORY_TOPIC } from './tutor/categories';
+import { allowedCategories, CATEGORIES, Category, CATEGORY_TOPIC } from './tutor/categories';
 import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { ResultStore } from './tutor/resultStore';
@@ -281,11 +281,16 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('ponder.dismissQuestion', () => shown.dismiss()),
     // "Stop asking about …": mutes the waiting question's type and removes the question. Unlike
     // Dismiss, it doesn't count toward the back-off: the learner said what they don't want.
-    vscode.commands.registerCommand('ponder.muteCategory', async () => {
-      const category = shown.current?.question.category;
+    // With no argument: the waiting question's type (panel, hover). With a category: from a
+    // "You usually skip … questions" pattern in the progress tab.
+    vscode.commands.registerCommand('ponder.muteCategory', async (arg?: unknown) => {
+      const given = CATEGORIES.includes(arg as Category) ? (arg as Category) : undefined;
+      const category = given ?? shown.current?.question.category;
       if (!category) return;
-      talk.dismissed();
-      shown.clear(`the learner muted ${category} questions`);
+      if (shown.current?.question.category === category) {
+        talk.dismissed();
+        shown.clear(`the learner muted ${category} questions`);
+      }
       const muted = withMuted(readSettings().mutedCategories, category);
       try {
         if (muted) await updateSetting('mutedCategories', muted);

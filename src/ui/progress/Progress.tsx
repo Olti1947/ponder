@@ -4,19 +4,23 @@
 
 import { Assessment, LEVEL_LABEL, TREND_LABEL, TrendName } from '../../tutor/levels';
 import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tutor/progressStats';
+import { CATEGORY_TOPIC } from '../../tutor/categories';
 import { SELF_LEVEL_LABEL, SelfLevel } from '../../tutor/learnerProfile';
+import { Pattern } from '../../tutor/patterns';
 import { FromProgress } from './protocol';
 
 interface Props {
   stats: ProgressStats;
   /** The level the learner gave, if any. */
   declared?: SelfLevel;
+  /** Learning patterns, strongest first. */
+  patterns: Pattern[];
   send: (msg: FromProgress) => void;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Progress({ stats, declared, send }: Props) {
+export function Progress({ stats, declared, patterns, send }: Props) {
   const o = stats.overall;
   return (
     <div className="progress">
@@ -51,6 +55,8 @@ export function Progress({ stats, declared, send }: Props) {
               <Count kind="skip" label="Went away unanswered" n={o.unanswered} />
             </ul>
           </section>
+
+          <Patterns patterns={patterns} send={send} />
 
           <StatsTable title="By question type" first="Type" rows={stats.categories.map((c) => ({ key: c.category, label: c.label, tally: c.tally, assessment: c.assessment }))} />
           <StatsTable title="By area" first="Area" rows={stats.areas.map((a) => ({ key: a.area, label: a.label, tally: a.tally, assessment: a.assessment }))} />
@@ -105,6 +111,34 @@ function LevelBar({ declared, stats, send }: { declared?: SelfLevel; stats: Prog
         Ponder pitches its questions with these: it tells the model your level and the names of topics that need practice or are
         solid. Nothing else from here leaves this computer.
       </p>
+    </section>
+  );
+}
+
+/** What the results show about how they learn, each with its evidence. Ponder words them, not the model. */
+function Patterns({ patterns, send }: { patterns: Pattern[]; send: (msg: FromProgress) => void }) {
+  return (
+    <section aria-label="Patterns">
+      <h2>Patterns</h2>
+      {patterns.length === 0 ? (
+        <p className="note">No patterns yet: they show up after a few more answers.</p>
+      ) : (
+        <ul className="patterns">
+          {patterns.map((p) => (
+            <li key={p.kind + p.text}>
+              <span>
+                <b>{p.text}</b>
+                <small>{p.evidence}</small>
+              </span>
+              {p.mute && (
+                <button type="button" onClick={() => send({ type: 'mute', category: p.mute! })}>
+                  Stop asking about {CATEGORY_TOPIC[p.mute]}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

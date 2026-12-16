@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { readSettings, SECTION } from '../config';
+import { findPatterns } from '../tutor/patterns';
 import { progressStats } from '../tutor/progressStats';
 import { ResultStore } from '../tutor/resultStore';
 import { SelfLevelStore } from '../tutor/selfLevelStore';
@@ -18,7 +20,14 @@ export class ProgressView implements vscode.Disposable {
     private readonly store: ResultStore,
     private readonly selfLevel: SelfLevelStore,
   ) {
-    this.disposables = [store.onDidChange(() => this.update()), selfLevel.onDidChange(() => this.update())];
+    this.disposables = [
+      store.onDidChange(() => this.update()),
+      selfLevel.onDidChange(() => this.update()),
+      // A muted type is no longer offered for muting.
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(`${SECTION}.mutedCategories`)) this.update();
+      }),
+    ];
   }
 
   show(): void {
@@ -39,6 +48,7 @@ export class ProgressView implements vscode.Disposable {
       if (msg?.type === 'ready') this.update();
       else if (msg?.type === 'resetProfile') void vscode.commands.executeCommand('ponder.resetProfile');
       else if (msg?.type === 'setLevel') void this.selfLevel.pick();
+      else if (msg?.type === 'mute') void vscode.commands.executeCommand('ponder.muteCategory', msg.category);
     });
     panel.onDidDispose(() => {
       if (this.panel === panel) this.panel = undefined;
@@ -47,7 +57,13 @@ export class ProgressView implements vscode.Disposable {
 
   private update(): void {
     if (!this.panel) return;
-    void this.panel.webview.postMessage({ type: 'stats', stats: progressStats(this.store.all()), declared: this.selfLevel.get() } satisfies ToProgress);
+    const records = this.store.all();
+    void this.panel.webview.postMessage({
+      type: 'stats',
+      stats: progressStats(records),
+      declared: this.selfLevel.get(),
+      patterns: findPatterns(records, readSettings().mutedCategories),
+    } satisfies ToProgress);
   }
 
   private html(webview: vscode.Webview, dist: vscode.Uri): string {

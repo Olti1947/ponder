@@ -145,6 +145,18 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
   | `disputed` | `true` / `false` | The learner marked the assessment "I disagree" |
 
 - **Profile built from the results:** a level and a trend per concept, plus learning patterns the data supports ("usually needs 2 hints on edge cases", "understands typed code better than pasted code"). About learning, never personality: no judgements such as "careless" or "anxious".
+  - **Learning patterns (built, `src/tutor/patterns.ts`)**, found by Ponder with fixed thresholds and worded from fixed templates to "you", each with its evidence; disputed results never count; at most 5, strongest first, at most 2 about hints; shown in the progress tab, not sent to the model:
+
+    | Pattern | Shown when | Example · evidence |
+    |---|---|---|
+    | Hints, per topic | 4+ checked answers averaging 1.5+ hints | "You usually need 2 hints on edge cases" · 9 hints in 5 answers |
+    | After a follow-up | 4+ answers not right at first, half or more ended right | "You often get it right after a follow-up question" · 3 of 5 |
+    | Typed vs pasted | 3+ checked answers on each, right rates 25+ points apart | "You understand code you typed better than code you pasted" · 6 of 8 · 1 of 4 |
+    | Fixes | 4+ likely-bug questions, half or more followed by a change to those lines | "You often fix your code after a question about a likely bug" · 4 of 6 |
+    | Asking | 3+ checked answers asked for and 3+ not, right rates 25+ points apart | "You answer questions you ask for better than ones Ponder asks on its own" |
+    | Skipped types | 4+ questions of a type not muted, 75%+ Not now | "You usually skip naming questions" · Not now on 4 of 5, with **Stop asking about naming** |
+
+    A test runs random results through every template and rejects words about the person ("careless", "lazy", "anxious", "bad at", "slow", "smart", …).
   - Ponder computes levels and trends itself; the model may only phrase them as sentences, from those numbers alone.
   - **Levels and trends (built, `src/tutor/levels.ts`)**, per area and per question type until concepts group (#32). Each checked answer scores 0–1: right 1, minus 0.15 per hint and per extra try (at least 0.5); partly right 0.5, minus 0.1 per hint (at least 0.25); not quite 0. Not now, unanswered and disputed results don't count. **Level** = the weighted mean of the last 10 scores, an answer 4 weeks old counting half: *Solid* from 0.75, *Getting there* from 0.4, else *Needs practice*; it needs 3 answers ("needs 3 answers · has 2"). **Trend** compares the earlier and later half of the answers from the last 8 weeks: *Improving* or *Slipping* when they differ by 0.15 or more, else *Steady*; it needs 4 ("needs 4 recent answers · has 3"). Evidence: "6 of 9 right · 4 hints · last 3 weeks", "earlier 1 of 3 right → recently 3 of 3". The progress tab shows both, weakest rows first.
   - Every statement shows its evidence ("4 of 9 answers partly right, last 3 weeks"); too few results say "not enough answers yet".

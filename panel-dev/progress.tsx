@@ -4,6 +4,7 @@
 import { createRoot } from 'react-dom/client';
 import { Progress } from '../src/ui/progress/Progress';
 import { progressStats } from '../src/tutor/progressStats';
+import { findPatterns } from '../src/tutor/patterns';
 import { ResultRecord, ResultValue } from '../src/tutor/resultRecord';
 import { Category } from '../src/tutor/categories';
 import { Area } from '../src/tutor/areas';
@@ -49,7 +50,14 @@ const records: ResultRecord[] = [
   rec('concept', 'types', 'dismissed'),
   rec('prediction', 'control-flow', 'yes', { week: '2026-W51' }),
   rec('naming', 'readability', 'dismissed'),
-  // Security is new and hard so far: Needs practice.
+  // Style questions mostly get Not now; pasted code goes less well than typed code.
+  rec('style', 'readability', 'dismissed'),
+  rec('style', 'readability', 'dismissed'),
+  rec('style', 'readability', 'dismissed'),
+  rec('style', 'readability', 'dismissed', { week: '2026-W51' }),
+  rec('edge_case', 'control-flow', 'no', { pasted: true, hints: 2 }),
+  rec('bug', 'state', 'no', { pasted: true }),
+    // Security is new and hard so far: Needs practice.
   rec('security', 'security', 'no', { hints: 2 }),
   rec('security', 'security', 'partly', { hints: 3 }),
   rec('security', 'security', 'no', { week: '2026-W51' }),
@@ -70,7 +78,7 @@ createRoot(document.getElementById('root')!).render(
             {name} · {theme}
           </figcaption>
           <div className={`tab theme-${theme}`}>
-            <Progress stats={stats} declared={declared} send={(m) => console.log('[progress → extension]', m)} />
+            <Progress stats={stats} declared={declared} patterns={stats.overall.asked > 3 ? findPatterns(records, []) : []} send={(m) => console.log('[progress → extension]', m)} />
           </div>
         </figure>
       )),
