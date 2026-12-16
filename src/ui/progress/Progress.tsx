@@ -50,10 +50,10 @@ export function Progress({ stats, send }: Props) {
           <StatsTable title="By area" first="Area" rows={stats.areas.map((a) => ({ key: a.area, label: a.label, tally: a.tally }))} />
 
           <p className="note">
-            Rates count the answers Ponder checked
-            {o.disputed > 0 ? `, except ${plural(o.disputed, 'result')} you disagreed with (marked ⚑)` : ''}, and need at least{' '}
-            {MIN_ANSWERS}. Ponder keeps only how each question went, never your answers, your code or the question, and only on this
-            computer.
+            Right, right first try and hints count the answers Ponder checked
+            {o.disputed > 0 ? `, except ${plural(o.disputed, 'result')} you disagreed with (marked ⚑)` : ''}. Percentages appear once a
+            row has {MIN_ANSWERS} checked answers. Ponder keeps only how each question went, never your answers, your code or the
+            question, and only on this computer.
           </p>
           <div className="actions">
             <button type="button" className="secondary" onClick={() => send({ type: 'resetProfile' })}>
@@ -76,9 +76,16 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-/** A rate as a big number with its evidence under it; with too few answers, a dash and why. */
+/**
+ * A rate as a big number with its evidence under it. With fewer than `MIN_ANSWERS` answers the
+ * counts are the big number, and the note says when the percentage comes.
+ */
 function RateTile({ label, t, kind }: { label: string; t: Tally; kind: RateKind }) {
-  if (t.scored < MIN_ANSWERS) return <Tile label={label} value="–" note={rateLabel(t, kind)} />;
+  if (t.scored === 0) return <Tile label={label} value="–" note="no answers yet" />;
+  if (t.scored < MIN_ANSWERS) {
+    if (kind === 'hints') return <Tile label={label} value={String(t.scoredHints)} note={`${t.scoredHints === 1 ? 'hint' : 'hints'} in ${plural(t.scored, 'answer')}`} />;
+    return <Tile label={label} value={rateLabel(t, kind)} note={`answers · % from ${MIN_ANSWERS}`} />;
+  }
   if (kind === 'hints') {
     return <Tile label={label} value={(t.scoredHints / t.scored).toFixed(1)} note={`per answer · ${plural(t.scoredHints, 'hint')} in all`} />;
   }
@@ -145,7 +152,7 @@ function StatsTable({ title, first, rows }: { title: string; first: string; rows
   );
 }
 
+/** Counts always; the percentage only from `MIN_ANSWERS` answers (the footnote says so). */
 function Rate({ t, kind }: { t: Tally; kind: RateKind }) {
-  const few = t.scored < MIN_ANSWERS;
-  return <td className={few ? 'few' : undefined}>{few ? 'not enough yet' : rateLabel(t, kind)}</td>;
+  return <td className={t.scored === 0 ? 'none' : undefined}>{rateLabel(t, kind)}</td>;
 }

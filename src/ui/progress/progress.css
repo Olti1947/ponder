@@ -67,7 +67,7 @@ body {
 .progress tbody tr:last-child th, .progress tbody tr:last-child td { border-bottom: 0; }
 .progress .n { text-align: right; }
 .progress td { font-variant-numeric: tabular-nums; }
-.progress td.few { color: var(--muted); font-style: italic; }
+.progress td.none { color: var(--muted); }
 
 .note { margin: 0; font-size: 12px; color: var(--muted); max-width: 72ch; }
 .empty { color: var(--muted); display: flex; flex-direction: column; gap: 6px; }

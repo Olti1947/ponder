@@ -6,7 +6,7 @@ import { Area, AREA_LABEL, AREAS } from './areas';
 import { Category, CATEGORIES, CATEGORY_LABEL } from './categories';
 import { ResultRecord } from './resultRecord';
 
-/** Fewer scored answers than this, and a rate says "not enough answers yet". */
+/** Fewer scored answers than this, and a rate shows its counts without a percentage. */
 export const MIN_ANSWERS = 3;
 
 export interface Tally {
@@ -69,15 +69,21 @@ export function tally(records: readonly ResultRecord[]): Tally {
 
 export type RateKind = 'right' | 'firstTry' | 'hints';
 
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
 /**
- * A rate with its evidence: "5 of 8 (63%)", "0.8 per answer", or "not enough answers yet"
- * below `MIN_ANSWERS` scored answers. Never a bare percentage.
+ * A rate with its evidence, never a bare percentage: "5 of 8 (63%)" or "0.8 per answer";
+ * below `MIN_ANSWERS` scored answers only the counts ("1 of 2", "2 hints in 2 answers"),
+ * since a percentage of one or two answers would say more than Ponder knows.
  */
 export function rateLabel(t: Tally, kind: RateKind): string {
-  if (t.scored < MIN_ANSWERS) return 'not enough answers yet';
-  if (kind === 'hints') return `${(t.scoredHints / t.scored).toFixed(1)} per answer`;
+  if (t.scored === 0) return 'no answers yet';
+  const enough = t.scored >= MIN_ANSWERS;
+  if (kind === 'hints') {
+    return enough ? `${(t.scoredHints / t.scored).toFixed(1)} per answer` : `${plural(t.scoredHints, 'hint')} in ${plural(t.scored, 'answer')}`;
+  }
   const count = kind === 'right' ? t.scoredYes : t.firstTryRight;
-  return `${count} of ${t.scored} (${Math.round((count / t.scored) * 100)}%)`;
+  return enough ? `${count} of ${t.scored} (${Math.round((count / t.scored) * 100)}%)` : `${count} of ${t.scored}`;
 }
 
 export interface CategoryStats {

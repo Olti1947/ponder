@@ -59,10 +59,18 @@ describe('rates show their evidence', () => {
     expect(rateLabel(t, 'firstTry')).toBe('2 of 3 (67%)');
   });
 
-  it(`says "not enough answers yet" below ${MIN_ANSWERS} scored answers`, () => {
-    const t = tally([rec('yes'), rec('yes'), rec('dismissed'), rec('unanswered'), rec('no', { disputed: true })]);
-    expect(rateLabel(t, 'right')).toBe('not enough answers yet');
-    expect(rateLabel(tally([]), 'firstTry')).toBe('not enough answers yet');
+  it(`below ${MIN_ANSWERS} scored answers, shows the counts without a percentage`, () => {
+    const t = tally([rec('yes', { hints: 1 }), rec('no', { hints: 1 }), rec('dismissed'), rec('unanswered'), rec('no', { disputed: true })]);
+    expect(rateLabel(t, 'right')).toBe('1 of 2');
+    expect(rateLabel(t, 'firstTry')).toBe('1 of 2');
+    expect(rateLabel(t, 'hints')).toBe('2 hints in 2 answers');
+    expect(rateLabel(tally([rec('yes')]), 'hints')).toBe('0 hints in 1 answer');
+  });
+
+  it('says "no answers yet" when nothing was checked (only Not now, unanswered or disputed)', () => {
+    const t = tally([rec('dismissed'), rec('unanswered'), rec('yes', { disputed: true })]);
+    for (const kind of ['right', 'firstTry', 'hints'] as const) expect(rateLabel(t, kind)).toBe('no answers yet');
+    expect(rateLabel(tally([]), 'right')).toBe('no answers yet');
   });
 
   it('hints per answer, to one decimal', () => {

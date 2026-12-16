@@ -47,6 +47,7 @@ const records: ResultRecord[] = [
 
 const views: [string, ReturnType<typeof progressStats>][] = [
   ['Results', progressStats(records)],
+  ['Two answers so far', progressStats([records[0], records[1], records[10]])],
   ['No results yet', progressStats([])],
 ];
 
