@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Trigger } from '../tutor/resultRecord';
 import { readSettings, SECTION } from '../config';
 import { Timing } from '../settings';
 import { toPathGlob } from '../context/exclusions';
@@ -37,7 +38,7 @@ const BLOCK_SYMBOLS = new Set([
 ]);
 
 /** Skips that are expected all the time; logged at debug level so the channel stays readable. */
-const QUIET_SKIPS = new Set<SkipReason>(['typing', 'not-code', 'disabled', 'language', 'excluded', 'too-large', 'debugging']);
+const QUIET_SKIPS = new Set<SkipReason>(['typing', 'not-code', 'disabled', 'language', 'excluded', 'too-large', 'debugging', 'answering']);
 
 /** A slow language server must not hold up the decision. */
 const SYMBOL_TIMEOUT_MS = 1_500;
@@ -270,6 +271,17 @@ export class ChangeTracker implements vscode.Disposable {
   }
 
   /** Schedules a check for every file with edits no check has looked at yet. */
+  /**
+   * Whether the learner is in the middle of answering a question. Automatic questions and offers
+   * wait meanwhile, so a new question can't replace the one they're working on; Ask now still can.
+   */
+  isAnswering: () => boolean = () => false;
+
+  /** The learner finished answering: changes made meanwhile are looked at now. */
+  answeringEnded(): void {
+    this.checkPending();
+  }
+
   private checkPending(): void {
     const settings = readSettings();
     if (!settings.enabled) return;
@@ -303,6 +315,7 @@ export class ChangeTracker implements vscode.Disposable {
         excluded: isExcluded(doc, settings.excludeGlobs) || watch.gitIgnored === 'ignored' || watch.gitIgnored === 'cannot-check',
         lineCount: doc.lineCount,
         debugging: vscode.debug.activeDebugSession !== undefined,
+        answering: this.isAnswering(),
         msSinceLastEdit: now - watch.lastEditAt,
       },
       this.state,
@@ -360,7 +373,7 @@ export class ChangeTracker implements vscode.Disposable {
       }
       if (git !== 'not-ignored') return;
       this.report(doc, decision, pasted);
-      await this.send(watch, version, text, change.addedLines, pasted);
+      await this.send(watch, version, text, change.addedLines, pasted, 'auto');
       return;
     }
     this.report(doc, decision, pasted);
@@ -385,10 +398,12 @@ export class ChangeTracker implements vscode.Disposable {
     text: string,
     addedLines: ReadonlySet<number>,
     pastedLines: number,
+    trigger: Trigger,
     focus?: { startLine: number; endLine: number } | 'file',
+    another = false,
   ): Promise<AnalyzeOutcome> {
     const outcome = await this.engine.analyze(
-      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus },
+      { doc: watch.doc, before: watch.baseline, after: text, addedLines, pastedLines, focus, trigger, another },
       this.shutdown.signal,
       // The cooldown starts when a call really starts, so other files wait instead of calling
       // meanwhile. A reply of {"ask": false} keeps it running too: at most one call per window.
@@ -430,7 +445,7 @@ export class ChangeTracker implements vscode.Disposable {
     if (git !== 'not-ignored') return git === 'ignored' ? 'excluded' : git === 'retry' ? 'git-retry' : 'cannot-check';
     const text = doc.getText();
     const change = summarizeChange(watch.baseline, text, indentMatters(doc.languageId));
-    return this.send(watch, doc.version, text, change.addedLines, countPasted(text, change.addedLines, watch.pasted));
+    return this.send(watch, doc.version, text, change.addedLines, countPasted(text, change.addedLines, watch.pasted), 'offer');
   }
 
   /** The learner dismissed a question: three in a row double the cooldown (SPEC §5). */
@@ -454,8 +469,12 @@ export class ChangeTracker implements vscode.Disposable {
    * the cooldown. With a selection the question is about those lines; without one, about the
    * whole file. Starts the cooldown like any question.
    */
-  async askNow(editor: vscode.TextEditor): Promise<AskNowOutcome> {
-    this.recordEngagement('asked for a question');
+  /**
+   * `another`: "Ask me another" after a question ended. The selection is ignored (it is usually
+   * the one the last question was asked about), and the model is told to ask about something else.
+   */
+  async askNow(editor: vscode.TextEditor, another = false): Promise<AskNowOutcome> {
+    this.recordEngagement(another ? 'asked for another question' : 'asked for a question');
     const doc = editor.document;
     const watch = this.files.get(key(doc));
     if (!watch) return 'not-watched';
@@ -470,10 +489,10 @@ export class ChangeTracker implements vscode.Disposable {
     // A selection ending at the start of a line (whole lines selected) doesn't include that line.
     const lastLine = sel.end.character === 0 && sel.end.line > sel.start.line ? sel.end.line - 1 : sel.end.line;
     // Nothing selected means the whole file.
-    const focus = sel.isEmpty ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
+    const focus = sel.isEmpty || another ? ('file' as const) : { startLine: sel.start.line + 1, endLine: lastLine + 1 };
     // A file too long to send whole is cut around the latest change, else around the cursor.
     const lines = change.addedLines.size > 0 ? change.addedLines : new Set([sel.active.line]);
-    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), focus);
+    return this.send(watch, doc.version, text, lines, countPasted(text, change.addedLines, watch.pasted), 'asked', focus, another);
   }
 
   /**

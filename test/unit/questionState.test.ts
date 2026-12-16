@@ -70,6 +70,8 @@ const q: Question = {
   severity: 'info',
   hints: [],
   concept: 'empty input',
+  area: 'errors',
+  detail: '',
 };
 
 describe('CodeLens and hover text', () => {

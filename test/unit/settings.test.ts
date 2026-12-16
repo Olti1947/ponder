@@ -11,6 +11,7 @@ describe('normalizeSettings', () => {
     compatibleBaseUrl: '',
     languages: [],
     excludeGlobs: ['.env*', '**/secrets/**'],
+    allowFullSolutions: false,
   };
 
   it('uses defaults for missing or invalid values', () => {
@@ -18,6 +19,11 @@ describe('normalizeSettings', () => {
     expect(
       normalizeSettings({ enabled: 'yes', frequency: 'often', provider: 'mistral', models: 'gpt-4', compatibleBaseUrl: 'not a url' }),
     ).toEqual(defaults);
+  });
+
+  it('allows full solutions only when set to true', () => {
+    expect(normalizeSettings({ allowFullSolutions: true }).allowFullSolutions).toBe(true);
+    expect(normalizeSettings({ allowFullSolutions: 'true' }).allowFullSolutions).toBe(false);
   });
 
   it('keeps valid values, including every provider', () => {

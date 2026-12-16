@@ -12,6 +12,7 @@ export type SkipReason =
   | 'excluded'
   | 'too-large'
   | 'debugging'
+  | 'answering'
   | 'typing'
   | 'cooldown'
   | 'no-change'
@@ -33,6 +34,8 @@ export interface GateInput {
   excluded: boolean;
   lineCount: number;
   debugging: boolean;
+  /** The learner is answering a question (answered or took a hint, not finished): a new one would replace it. */
+  answering: boolean;
   msSinceLastEdit: number;
 }
 
@@ -89,6 +92,7 @@ export function gate(input: GateInput, state: PolicyState, timing: Timing, now: 
   if (input.excluded) return skip('excluded', 'file matches ponder.excludeGlobs');
   if (input.lineCount > MAX_LINES) return skip('too-large', `${input.lineCount} lines (limit ${MAX_LINES})`);
   if (input.debugging) return skip('debugging', 'a debug session is active');
+  if (input.answering) return skip('answering', 'you are answering a question');
   if (input.msSinceLastEdit < timing.pauseMs) return skip('typing', 'still typing');
 
   const left = cooldownLeftMs(state, timing, now);

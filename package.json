@@ -64,6 +64,52 @@
         "command": "ponder.acceptOffer",
         "title": "Ready for a question",
         "category": "Ponder"
+      },
+      {
+        "command": "ponder.resetProfile",
+        "title": "Reset profile",
+        "category": "Ponder"
+      },
+      {
+        "command": "ponder.panel.minimize.sidebar",
+        "title": "Minimize",
+        "category": "Ponder",
+        "icon": "$(chrome-minimize)"
+      },
+      {
+        "command": "ponder.panel.close.sidebar",
+        "title": "Close",
+        "category": "Ponder",
+        "icon": "$(close)"
+      },
+      {
+        "command": "ponder.panel.minimize.secondary",
+        "title": "Minimize",
+        "category": "Ponder",
+        "icon": "$(chrome-minimize)"
+      },
+      {
+        "command": "ponder.panel.close.secondary",
+        "title": "Close",
+        "category": "Ponder",
+        "icon": "$(close)"
+      },
+      {
+        "command": "ponder.panel.minimize.panel",
+        "title": "Minimize",
+        "category": "Ponder",
+        "icon": "$(chrome-minimize)"
+      },
+      {
+        "command": "ponder.panel.close.panel",
+        "title": "Close",
+        "category": "Ponder",
+        "icon": "$(close)"
+      },
+      {
+        "command": "ponder.askAnother",
+        "title": "Ask me another",
+        "category": "Ponder"
       }
     ],
     "keybindings": [
@@ -90,6 +136,66 @@
         {
           "command": "ponder.acceptOffer",
           "when": "false"
+        },
+        {
+          "command": "ponder.panel.minimize.sidebar",
+          "when": "false"
+        },
+        {
+          "command": "ponder.panel.close.sidebar",
+          "when": "false"
+        },
+        {
+          "command": "ponder.panel.minimize.secondary",
+          "when": "false"
+        },
+        {
+          "command": "ponder.panel.close.secondary",
+          "when": "false"
+        },
+        {
+          "command": "ponder.panel.minimize.panel",
+          "when": "false"
+        },
+        {
+          "command": "ponder.panel.close.panel",
+          "when": "false"
+        },
+        {
+          "command": "ponder.askAnother",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "ponder.panel.minimize.sidebar",
+          "when": "view == ponder.panel && activeViewlet == workbench.view.extension.ponder",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ponder.panel.close.sidebar",
+          "when": "view == ponder.panel && activeViewlet == workbench.view.extension.ponder",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ponder.panel.minimize.secondary",
+          "when": "view == ponder.panel && activeAuxiliary == workbench.view.extension.ponder",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ponder.panel.close.secondary",
+          "when": "view == ponder.panel && activeAuxiliary == workbench.view.extension.ponder",
+          "group": "navigation@2"
+        },
+        {
+          "command": "ponder.panel.minimize.panel",
+          "when": "view == ponder.panel && activePanel == workbench.view.extension.ponder",
+          "group": "navigation@1"
+        },
+        {
+          "command": "ponder.panel.close.panel",
+          "when": "view == ponder.panel && activePanel == workbench.view.extension.ponder",
+          "group": "navigation@2"
         }
       ]
     },
@@ -211,6 +317,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "ponder.allowFullSolutions": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "After your last answer to a question, Ponder's feedback may show the fix in one line. Off: Ponder only ever asks and hints, and you find the fix yourself."
         },
         "ponder.openaiCompatible.baseUrl": {
           "type": "string",

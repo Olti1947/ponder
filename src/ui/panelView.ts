@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Conversation } from '../tutor/conversation';
 import { panelState } from '../tutor/panelState';
 import { PanelStatus, parseFromPanel, sessionAfterQuestion, ToPanel } from './panel/protocol';
 import { Question } from '../llm/prompts';
@@ -7,8 +8,23 @@ import { QuestionPresenter } from './questionPresenter';
 /**
  * The side panel (SPEC §9): a webview view in Ponder's own activity-bar container. It shows the
  * waiting question and never opens or takes focus by itself; a badge on the icon says a
- * question is waiting. Answering and hints come in step 5 (#7).
+ * question is waiting. The learner answers, takes hints and disagrees here (`Conversation`).
  */
+/** Where the learner put the panel: the primary or secondary sidebar, or the bottom panel. */
+export type PanelLocation = 'sidebar' | 'secondary' | 'panel';
+export const PANEL_LOCATIONS: readonly PanelLocation[] = ['sidebar', 'secondary', 'panel'];
+const CLOSE_COMMAND: Record<PanelLocation, string> = {
+  sidebar: 'workbench.action.closeSidebar',
+  secondary: 'workbench.action.closeAuxiliaryBar',
+  panel: 'workbench.action.closePanel',
+};
+/** Reopens an area closed by mistake while looking for the panel's (it reopens on the same view). */
+const REOPEN_COMMAND: Record<PanelLocation, string> = {
+  sidebar: 'workbench.action.toggleSidebarVisibility',
+  secondary: 'workbench.action.toggleAuxiliaryBar',
+  panel: 'workbench.action.togglePanel',
+};
+
 export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'ponder.panel';
   private view?: vscode.WebviewView;
@@ -17,17 +33,26 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   private lastQuestionAt?: number;
   private lastQuestion?: Question;
   private status: PanelStatus = { kind: 'ready' };
+  /** × was clicked while a question waits: where to close once the learner agrees to dismiss it. */
+  private closing?: PanelLocation;
+  /**
+   * Where the panel is, once known: from − or × (their menu entries know), or found by Back to
+   * the code. VS Code has no API to ask, and no command to close "the area this view is in".
+   */
+  private location?: PanelLocation;
   private readonly disposables: vscode.Disposable[];
 
   constructor(
     private readonly extensionUri: vscode.Uri,
     private readonly presenter: QuestionPresenter,
+    private readonly conversation: Conversation,
     /** The learner opened the question's code: counts as engagement (resets the dismissal streak). */
     private readonly onEngage: () => void,
   ) {
     this.disposables = [
       vscode.window.registerWebviewViewProvider(PanelView.viewId, this),
-      presenter.onDidChangeQuestion(() => this.questionChanged()),
+      // The conversation follows the presenter's question, so this fires for both.
+      conversation.onDidChange(() => this.questionChanged()),
     ];
   }
 
@@ -38,7 +63,97 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     this.update();
   }
 
+  /** Minimize (−): hides the panel's area. The question stays in the editor, status bar and badge. */
+  async minimize(where: PanelLocation): Promise<void> {
+    this.closing = undefined;
+    this.location = where;
+    await vscode.commands.executeCommand(CLOSE_COMMAND[where]);
+  }
+
+  /**
+   * Close (×): with a question waiting, the panel first asks (inline, not a modal dialog) whether
+   * to dismiss it; without one, it just hides the panel's area.
+   */
+  async close(where: PanelLocation): Promise<void> {
+    this.location = where;
+    if (!this.presenter.waiting) {
+      await this.minimize(where);
+      return;
+    }
+    this.closing = where;
+    this.update();
+  }
+
+  /** The exchange is over: back to the question's code, with the panel out of the way. */
+  private async backToCode(): Promise<void> {
+    await this.showQuestionCode();
+    await this.closeOwnArea();
+  }
+
+  /** "Ask me another": a new question about the same file, like Ask about this code now. */
+  private async askAnother(): Promise<void> {
+    await this.showQuestionCode();
+    await vscode.commands.executeCommand('ponder.askAnother');
+  }
+
+  /** Focuses the editor with the last question's file, its lines in view. The selection stays. */
+  private async showQuestionCode(): Promise<void> {
+    const place = this.conversation.place;
+    if (!place) return;
+    try {
+      const visible = vscode.window.visibleTextEditors.find((e) => e.document.uri.toString() === place.uri.toString());
+      const options = { viewColumn: visible?.viewColumn, preserveFocus: false, preview: false };
+      const editor = visible
+        ? await vscode.window.showTextDocument(visible.document, options)
+        : await vscode.window.showTextDocument(place.uri, options);
+      const line = Math.min(place.line - 1, editor.document.lineCount - 1);
+      editor.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    } catch {
+      // The file is gone: closing the panel is still what the learner asked for.
+    }
+  }
+
+  /**
+   * Closes the area the panel is in. Unknown yet: try each and check whether the panel went;
+   * an area closed by mistake is reopened at once, on the view it showed. Remembered afterwards.
+   */
+  private async closeOwnArea(): Promise<void> {
+    if (this.location) {
+      await vscode.commands.executeCommand(CLOSE_COMMAND[this.location]);
+      return;
+    }
+    for (const where of PANEL_LOCATIONS) {
+      if (!this.view?.visible) return;
+      await vscode.commands.executeCommand(CLOSE_COMMAND[where]);
+      if (!(await this.stillVisible())) {
+        this.location = where;
+        return;
+      }
+      await vscode.commands.executeCommand(REOPEN_COMMAND[where]);
+    }
+  }
+
+  /** Whether the panel is still showing a moment after a close command. */
+  private stillVisible(): Promise<boolean> {
+    const view = this.view;
+    if (!view?.visible) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        sub.dispose();
+        resolve(view.visible);
+      }, 300);
+      const sub = view.onDidChangeVisibility(() => {
+        if (view.visible) return;
+        clearTimeout(timer);
+        sub.dispose();
+        resolve(false);
+      });
+    });
+  }
+
   private questionChanged(): void {
+    // The question went away by itself: nothing left to confirm.
+    if (!this.presenter.waiting) this.closing = undefined;
     const question = this.presenter.current?.question;
     if (question && question !== this.lastQuestion) {
       const now = Date.now();
@@ -64,7 +179,23 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       } else if (msg.type === 'dismiss') this.presenter.dismiss();
       else if (msg.type === 'turnOn') void vscode.commands.executeCommand('ponder.toggle');
       else if (msg.type === 'setUp') void vscode.commands.executeCommand('ponder.switchProvider');
-      // 'hint' and 'answer' arrive with step 5 (#7); the panel doesn't offer them yet.
+      else if (msg.type === 'hint') this.conversation.hint();
+      else if (msg.type === 'answer') void this.conversation.answer(msg.text);
+      else if (msg.type === 'disagree') void this.conversation.disagree();
+      else if (msg.type === 'backToCode') void this.backToCode();
+      else if (msg.type === 'askAnother') void this.askAnother();
+      else if (msg.type === 'openLink') {
+        // Only links Ponder built itself (https, fixed documentation sites), never one from elsewhere.
+        if (this.conversation.isOwnLink(msg.url)) void vscode.env.openExternal(vscode.Uri.parse(msg.url, true));
+      } else if (msg.type === 'cancelClose') {
+        this.closing = undefined;
+        this.update();
+      } else if (msg.type === 'confirmClose' && this.closing) {
+        const where = this.closing;
+        this.closing = undefined;
+        this.presenter.dismiss();
+        void vscode.commands.executeCommand(CLOSE_COMMAND[where]);
+      }
     });
     view.onDidDispose(() => {
       if (this.view === view) this.view = undefined;
@@ -85,12 +216,11 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
 
   private update(): void {
     if (!this.view) return;
-    const current = this.presenter.current;
     void this.view.webview.postMessage({
       type: 'state',
-      state: panelState(current, this.sessionStartedAt, this.status),
+      state: { ...panelState(this.conversation.view, this.sessionStartedAt, this.status), ...(this.closing ? { confirmingClose: true } : {}) },
     } satisfies ToPanel);
-    this.view.badge = current ? { value: 1, tooltip: '1 question' } : undefined;
+    this.view.badge = this.presenter.waiting ? { value: 1, tooltip: '1 question' } : undefined;
   }
 
   private html(webview: vscode.Webview, dist: vscode.Uri): string {

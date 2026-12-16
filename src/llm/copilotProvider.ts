@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
-import { JSON_INSTRUCTIONS, SYSTEM_PROMPT } from './prompts';
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
+import { ANALYSIS_CALL, CallSpec, evaluationCall } from './requests';
 
 /**
  * Copilot models that don't use up premium requests on Copilot Free, cheapest first. Used
@@ -34,14 +34,22 @@ export class CopilotProvider implements LLMProvider {
     return new CopilotProvider(models[0]);
   }
 
-  async analyze(prompt: string, signal: AbortSignal): Promise<string> {
+  analyze(prompt: string, signal: AbortSignal): Promise<string> {
+    return this.call(ANALYSIS_CALL, prompt, signal);
+  }
+
+  evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string> {
+    return this.call(evaluationCall(allowFullSolutions), prompt, signal);
+  }
+
+  private async call(spec: CallSpec, prompt: string, signal: AbortSignal): Promise<string> {
     const cts = new vscode.CancellationTokenSource();
     const timeout = AbortSignal.any([signal, AbortSignal.timeout(CALL_TIMEOUT_MS)]);
     const cancel = () => cts.cancel();
     timeout.addEventListener('abort', cancel);
     try {
       // The API has no system role: the instructions go first in the user message.
-      const messages = [vscode.LanguageModelChatMessage.User(`${SYSTEM_PROMPT}\n\n${JSON_INSTRUCTIONS}\n\n${prompt}`)];
+      const messages = [vscode.LanguageModelChatMessage.User(`${spec.system}\n\n${spec.jsonInstructions}\n\n${prompt}`)];
       const response = await this.chat.sendRequest(
         messages,
         { justification: 'Ponder asks you short questions about the code you write.' },

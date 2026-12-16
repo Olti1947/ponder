@@ -8,11 +8,16 @@ import '../src/ui/panel/panel.css';
 
 const started = Date.now() - 14 * 60_000;
 
+/** The mockups' conversation, finished: the question has left the editor, the thread stays. */
 const conversation: PanelState = {
   sessionStartedAt: started,
   status: { kind: 'ready' },
-  hasQuestion: true,
-  canAnswer: true,
+  hasQuestion: false,
+  canAnswer: false,
+  checking: false,
+  hintsLeft: 0,
+  dispute: 'offer',
+  ended: 'correct',
   messages: [
     { kind: 'ai', label: 'Edge case · line 5', text: 'What happens when `average` is called with an empty list?' },
     { kind: 'me', text: 'It returns 0 because total is 0?' },
@@ -31,9 +36,58 @@ const conversation: PanelState = {
   ],
 };
 
-/** What learners see until step 5: the question, Show in code and Dismiss. */
-const questionOnly: PanelState = { ...conversation, canAnswer: false, messages: conversation.messages.slice(0, 1) };
-const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, messages: [] };
+/** A new question: Show in code, Hint, Not now and the answer box. */
+const questionOnly: PanelState = { ...conversation, hasQuestion: true, canAnswer: true, hintsLeft: 3, dispute: undefined, ended: undefined, messages: conversation.messages.slice(0, 1) };
+/** An answer is being checked. */
+const checking: PanelState = { ...questionOnly, checking: true, messages: conversation.messages.slice(0, 2) };
+/** Partly right, with a follow-up and a hint; still open. */
+const partly: PanelState = { ...questionOnly, hintsLeft: 2, dispute: 'offer', messages: conversation.messages.slice(0, 4) };
+/** All hints used, the learner disagreed with the last assessment. */
+const hintsUsed: PanelState = {
+  ...partly,
+  hintsLeft: 0,
+  dispute: 'marked',
+  messages: [
+    ...conversation.messages.slice(0, 4),
+    { kind: 'hint', label: 'Hint 2 of 3', text: 'Look up division by zero in Python.' },
+    { kind: 'hint', label: 'Hint 3 of 3', text: 'Line 5 divides by `len(nums)`, which can be 0.' },
+  ],
+};
+/** The answer couldn't be checked. */
+const failed: PanelState = {
+  ...questionOnly,
+  messages: [
+    conversation.messages[0],
+    conversation.messages[1],
+    { kind: 'ai', label: 'Not checked', text: "Couldn't check your answer (could not reach Anthropic). Send it again to retry." },
+  ],
+};
+/** Three answers, none correct: what to review, with Ponder's links. */
+const outOfAnswers: PanelState = {
+  ...conversation,
+  ended: 'review',
+  messages: [
+    { kind: 'ai', label: 'Bug · line 1', text: 'What happens to `roster` when you call `add_student` a second time without passing a list?' },
+    { kind: 'me', text: "I don't know" },
+    { kind: 'ai', label: 'Not quite', text: "It's fine not to know. Press Hint for a nudge, or try this: what does `add_student(\"Ben\")` return right after `add_student(\"Ana\")`?" },
+    { kind: 'me', text: 'A new list with Ben?' },
+    { kind: 'ai', label: 'Not quite', text: 'Not quite: both calls share something. When is `roster=[]` evaluated?' },
+    { kind: 'me', text: 'Every time the function runs?' },
+    { kind: 'partly', label: 'Partly right', text: "You're close: the default is the issue, but it's created once, not on every call." },
+    {
+      kind: 'review',
+      label: '📚 Worth reviewing',
+      text: 'How Python evaluates default argument values once, when the function is defined.',
+      links: [
+        { label: 'Python docs: search for “mutable default arguments”', url: 'https://docs.python.org/3/search.html?q=mutable%20default%20arguments' },
+        { label: 'Search the web for “python mutable default arguments”', url: 'https://duckduckgo.com/?q=python%20mutable%20default%20arguments' },
+      ],
+    },
+  ],
+};
+/** × clicked while the question waits. */
+const confirmingClose: PanelState = { ...partly, confirmingClose: true };
+const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [] };
 const off: PanelState = { ...empty, status: { kind: 'off' } };
 const setup: PanelState = {
   ...empty,
@@ -42,8 +96,14 @@ const setup: PanelState = {
 
 const log = (m: unknown) => console.log('[panel → extension]', m);
 const views: [string, PanelState][] = [
-  ['Conversation (step 5)', conversation],
-  ['Question (now)', questionOnly],
+  ['Answered (mockups)', conversation],
+  ['Out of answers', outOfAnswers],
+  ['New question', questionOnly],
+  ['Checking', checking],
+  ['Partly right', partly],
+  ['Hints used, disputed', hintsUsed],
+  ['Not checked', failed],
+  ['Close: confirm', confirmingClose],
   ['No question', empty],
   ['Ponder off', off],
   ['Needs a model', setup],

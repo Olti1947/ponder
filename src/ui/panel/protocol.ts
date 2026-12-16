@@ -3,10 +3,12 @@
 
 /** One message in the panel's conversation (design/mockups.html `.msg.ai/.me/.hint/.ok`). */
 export interface PanelMessage {
-  kind: 'ai' | 'me' | 'hint' | 'ok' | 'partly';
+  kind: 'ai' | 'me' | 'hint' | 'ok' | 'partly' | 'review';
   /** Small label above the text, e.g. "Edge case · line 5" or "Hint 1 of 3". */
   label?: string;
   text: string;
+  /** Links to open in the browser ("Worth reviewing"); built by Ponder, never by the model. */
+  links?: { label: string; url: string }[];
 }
 
 /** Whether Ponder can ask right now, so the panel's advice fits (SPEC §9). */
@@ -16,12 +18,22 @@ export interface PanelState {
   /** When this session started (ms since epoch), for "Session · 14 min"; none before the first question. */
   sessionStartedAt?: number;
   status: PanelStatus;
-  /** The conversation about the waiting question; empty when none is waiting. */
+  /** The conversation about the current question; empty when there is none. */
   messages: PanelMessage[];
-  /** A question is waiting: the panel offers Show in code and Dismiss. */
+  /** A question is waiting in the editor: the panel offers Show in code and Not now. */
   hasQuestion: boolean;
-  /** Answering and hints are on (step 5, #7). Until then the answer box and Hint stay hidden. */
+  /** The exchange is open: the answer box shows. */
   canAnswer: boolean;
+  /** An answer is being checked: the answer box and Hint wait. */
+  checking: boolean;
+  /** Hints still to come; Hint is greyed out at 0. */
+  hintsLeft: number;
+  /** "I disagree" with the latest assessment: offered, or already marked. */
+  dispute?: 'offer' | 'marked';
+  /** The learner clicked × while a question waits: closing would dismiss it, so the panel asks first. */
+  confirmingClose?: boolean;
+  /** The exchange is over: the panel ends with Back to the code. `review`: out of answers. */
+  ended?: 'correct' | 'review';
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -33,6 +45,12 @@ export type FromPanel =
   | { type: 'turnOn' }
   | { type: 'setUp' }
   | { type: 'hint' }
+  | { type: 'disagree' }
+  | { type: 'confirmClose' }
+  | { type: 'cancelClose' }
+  | { type: 'openLink'; url: string }
+  | { type: 'backToCode' }
+  | { type: 'askAnother' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -52,7 +70,15 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'turnOn':
     case 'setUp':
     case 'hint':
+    case 'disagree':
+    case 'confirmClose':
+    case 'cancelClose':
+    case 'backToCode':
+    case 'askAnother':
       return { type: m.type };
+    case 'openLink':
+      // The extension opens it only if it is one of the links it sent.
+      return typeof m.url === 'string' && m.url.length <= 2_000 ? { type: 'openLink', url: m.url } : undefined;
     case 'answer': {
       if (typeof m.text !== 'string') return undefined;
       const text = m.text.trim();

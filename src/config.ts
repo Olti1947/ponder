@@ -16,6 +16,7 @@ export function readSettings(): PonderSettings {
     compatibleBaseUrl: cfg.get('openaiCompatible.baseUrl'),
     languages: cfg.get('languages'),
     excludeGlobs: cfg.get('excludeGlobs'),
+    allowFullSolutions: cfg.get('allowFullSolutions'),
   });
 }
 

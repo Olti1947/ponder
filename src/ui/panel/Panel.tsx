@@ -1,8 +1,8 @@
 // The side panel (design/mockups.html `.panel`). Rendered in VS Code's webview and, with mock
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
-import { KeyboardEvent, useState } from 'react';
-import { FromPanel, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
+import { KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
+import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
 
 interface Props {
   state: PanelState;
@@ -11,6 +11,12 @@ interface Props {
 }
 
 export function Panel({ state, now, send }: Props) {
+  const thread = useRef<HTMLDivElement>(null);
+  // Like a chat: a new message, "Checking…" or the dispute note scrolls into view (no focus change).
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [state.messages.length, state.checking, state.dispute]);
   return (
     <div className="ponder">
       <header className="ph">
@@ -19,41 +25,104 @@ export function Panel({ state, now, send }: Props) {
       </header>
 
       {state.messages.length > 0 ? (
-        <div className="thread" role="log" aria-live="polite" aria-label="Ponder's question">
+        <div className="thread" ref={thread} role="log" aria-live="polite" aria-label="Ponder's question">
           {state.messages.map((m, i) => (
-            <Message key={i} message={m} />
+            <Message key={i} message={m} send={send} />
           ))}
+          {state.checking && <div className="msg checking">Checking your answer…</div>}
+          {state.dispute === 'offer' && (
+            <button type="button" className="link disagree" onClick={() => send({ type: 'disagree' })}>
+              I disagree with this assessment
+            </button>
+          )}
+          {state.dispute === 'marked' && <p className="note">Noted: you disagree with this assessment.</p>}
         </div>
       ) : (
         <Empty status={state.status} send={send} />
       )}
 
-      {state.hasQuestion && (
+      {state.ended && (
+        <div className="done">
+          <p>
+            {state.ended === 'correct'
+              ? 'Nice work. Keep coding: Ponder will ask again when you pause after your next change.'
+              : 'Have a look at the links above, then try fixing your code. You can ask again any time.'}
+          </p>
+          <div className="actions">
+            <button type="button" onClick={() => send({ type: 'backToCode' })}>
+              Back to the code
+            </button>
+            <button type="button" className="secondary" onClick={() => send({ type: 'askAnother' })}>
+              Ask me another
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.confirmingClose && (
+        <div className="confirm" role="alert">
+          <p>Closing the panel dismisses this question. Close it anyway?</p>
+          <div className="actions">
+            <button type="button" onClick={() => send({ type: 'confirmClose' })}>
+              Dismiss and close
+            </button>
+            <button type="button" className="secondary" onClick={() => send({ type: 'cancelClose' })}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.hasQuestion && !state.confirmingClose && (
         <div className="actions">
           <button type="button" className="secondary" onClick={() => send({ type: 'showInCode' })}>
             Show in code
           </button>
           {state.canAnswer && (
-            <button type="button" className="secondary" onClick={() => send({ type: 'hint' })}>
-              Hint
+            <button
+              type="button"
+              className="secondary"
+              disabled={state.checking || state.hintsLeft === 0}
+              title={state.hintsLeft === 0 ? 'No more hints' : `${state.hintsLeft} ${state.hintsLeft === 1 ? 'hint' : 'hints'} left`}
+              onClick={() => send({ type: 'hint' })}
+            >
+              {state.hintsLeft === 0 ? 'No more hints' : 'Hint'}
             </button>
           )}
           <button type="button" className="secondary" onClick={() => send({ type: 'dismiss' })}>
-            Dismiss
+            Not now
           </button>
         </div>
       )}
 
-      {state.hasQuestion && state.canAnswer && <AnswerBox send={send} />}
+      {state.canAnswer && <AnswerBox send={send} checking={state.checking} />}
     </div>
   );
 }
 
-function Message({ message }: { message: PanelMessage }) {
+function Message({ message, send }: { message: PanelMessage; send: (msg: FromPanel) => void }) {
   return (
     <div className={`msg ${message.kind}`}>
       {message.label && <small>{message.label}</small>}
       <InlineCode text={message.text} />
+      {message.links && message.links.length > 0 && (
+        <ul className="links">
+          {message.links.map((l) => (
+            <li key={l.url}>
+              <a
+                href={l.url}
+                onClick={(e) => {
+                  // The extension opens it in the browser, after checking it is one of Ponder's links.
+                  e.preventDefault();
+                  send({ type: 'openLink', url: l.url });
+                }}
+              >
+                {l.label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -106,10 +175,18 @@ function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) =
   );
 }
 
-function AnswerBox({ send }: { send: (msg: FromPanel) => void }) {
+function AnswerBox({ send, checking }: { send: (msg: FromPanel) => void; checking: boolean }) {
   const [text, setText] = useState('');
+  const box = useRef<HTMLTextAreaElement>(null);
+  // Grows with what is typed (up to the CSS max-height, then scrolls) and shrinks after sending.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
   const submit = () => {
-    if (!text.trim()) return;
+    if (!text.trim() || checking) return;
     send({ type: 'answer', text });
     setText('');
   };
@@ -133,13 +210,15 @@ function AnswerBox({ send }: { send: (msg: FromPanel) => void }) {
       </label>
       <textarea
         id="ponder-answer"
+        ref={box}
         rows={1}
         placeholder="Type your answer…"
+        maxLength={MAX_ANSWER_CHARS}
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={onKey}
       />
-      <button type="submit" aria-label="Send answer" disabled={!text.trim()}>
+      <button type="submit" aria-label="Send answer" disabled={!text.trim() || checking}>
         ⏎
       </button>
     </form>

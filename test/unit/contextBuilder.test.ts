@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { buildContext, ContextInput, MAX_ASKED_FILE, MAX_WHOLE_FILE, WINDOW_LINES } from '../../src/context/contextBuilder';
+import { AskedBefore } from '../../src/tutor/repeats';
 
 const numbered = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+
+const earlier: AskedBefore = {
+  path: 'src/sum.ts',
+  category: 'edge_case',
+  concept: 'empty input',
+  anchor: { startLine: 3, endLine: 4 },
+  question: 'What does `sum([])` return?',
+};
 
 const input = (patch: Partial<ContextInput> = {}): ContextInput => ({
   path: 'src/sum.ts',
@@ -78,9 +87,21 @@ describe('buildContext: the prompt', () => {
   });
 
   it('lists questions already asked so they are not repeated', () => {
-    const { prompt } = buildContext(input({ recentQuestions: ['What does `sum([])` return?'] }));
+    const { prompt } = buildContext(input({ recentQuestions: [earlier] }));
     expect(prompt).toContain('What does `sum([])` return?');
     expect(buildContext(input()).prompt).not.toContain('already asked');
+  });
+
+  it('lists earlier questions with their type, concept and lines, so a reworded repeat is recognisable', () => {
+    const { prompt } = buildContext(input({ recentQuestions: [earlier, { ...earlier, path: 'other.py', concept: 'recursion' }] }));
+    expect(prompt).toContain('- [edge_case · empty input · lines 3–4] What does `sum([])` return?');
+    expect(prompt).toContain('- [edge_case · recursion · another file] What does `sum([])` return?');
+    expect(prompt).toMatch(/even reworded/i);
+  });
+
+  it('asks for something different from the last question with "Ask me another"', () => {
+    const { prompt } = buildContext(input({ focus: 'file', another: earlier }));
+    expect(prompt).toContain('a different concept and a different part of the code than your last question (empty input, lines 3–4)');
   });
 
   it('never calls the person "the learner", so the model does not copy it', () => {

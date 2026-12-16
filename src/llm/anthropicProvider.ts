@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
-import { anthropicRequest, anthropicText } from './requests';
+import { ANALYSIS_CALL, anthropicRequest, anthropicText, CallSpec, evaluationCall } from './requests';
 
 export class AnthropicProvider implements LLMProvider {
   readonly id = 'anthropic';
@@ -14,10 +14,18 @@ export class AnthropicProvider implements LLMProvider {
     this.client = new Anthropic({ apiKey, maxRetries: 1, timeout: CALL_TIMEOUT_MS });
   }
 
-  async analyze(prompt: string, signal: AbortSignal): Promise<string> {
+  analyze(prompt: string, signal: AbortSignal): Promise<string> {
+    return this.call(ANALYSIS_CALL, prompt, signal);
+  }
+
+  evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string> {
+    return this.call(evaluationCall(allowFullSolutions), prompt, signal);
+  }
+
+  private async call(spec: CallSpec, prompt: string, signal: AbortSignal): Promise<string> {
     let message: Anthropic.Message;
     try {
-      message = await this.client.messages.create(anthropicRequest(this.model, prompt), { signal });
+      message = await this.client.messages.create(anthropicRequest(this.model, prompt, spec), { signal });
     } catch (err) {
       throw failure(err);
     }

@@ -49,10 +49,44 @@ body {
   background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-left: 3px dashed var(--accent);
 }
+.msg.review {
+  background: color-mix(in srgb, var(--teal) 16%, var(--bg));
+  border-left: 3px solid var(--teal);
+}
+.links { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.links a { color: var(--vscode-textLink-foreground, #4fa89c); text-underline-offset: 2px; }
+.links a:hover { color: var(--vscode-textLink-activeForeground, #4fa89c); }
 .msg.ok {
   background: color-mix(in srgb, var(--ok) 16%, var(--bg));
   border-left: 3px solid var(--ok);
 }
+
+.msg.checking {
+  color: var(--muted); font-style: italic;
+  border: 1px dashed var(--line);
+}
+.done {
+  margin-top: auto;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px; border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.done p { margin: 0; color: var(--muted); }
+.confirm {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 10px; border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--bg));
+}
+.confirm p { margin: 0; }
+.note { margin: 0; font-size: 12px; color: var(--muted); }
+button.link {
+  align-self: flex-start; padding: 0; border: 0; background: none;
+  color: var(--vscode-textLink-foreground, var(--accent));
+  font-size: 12px; font-weight: 500; text-decoration: underline; text-underline-offset: 2px;
+}
+button.link:hover:not(:disabled) { background: none; color: var(--vscode-textLink-activeForeground, var(--accent)); }
 
 code {
   font-family: var(--vscode-editor-font-family, "JetBrains Mono", ui-monospace, monospace);
@@ -91,7 +125,9 @@ button:focus-visible, textarea:focus-visible {
 }
 .answer textarea {
   flex: 1; min-width: 0; resize: none; border: 0; outline: none; background: transparent;
-  color: var(--vscode-input-foreground, var(--fg)); font: inherit;
+  color: var(--vscode-input-foreground, var(--fg)); font: inherit; line-height: 1.45;
+  /* Grows with the text (Panel.tsx sets the height) up to about 6 lines, then scrolls. */
+  max-height: calc(6 * 1.45em); overflow-y: auto;
 }
 .answer textarea::placeholder { color: var(--vscode-input-placeholderForeground, var(--muted)); }
 
