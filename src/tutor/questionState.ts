@@ -3,7 +3,7 @@
 
 import { escapeMarkdown } from '../ui/statusBarView';
 import { EditRange } from '../watcher/editInfo';
-import { CATEGORY_LABEL } from './categories';
+import { CATEGORY_LABEL, stopAskingLabel } from './categories';
 import { Question } from '../llm/prompts';
 
 /** 0-based, inclusive line range in the current document. */
@@ -77,7 +77,8 @@ export function hoverMarkdown(q: Question): string {
   return (
     `**🦉 Ponder · ${CATEGORY_LABEL[q.category]}**${concept}\n\n` +
     `${escapeMarkdown(q.question)}\n\n` +
-    '[Show question](command:ponder.showQuestion) · [Dismiss](command:ponder.dismissQuestion)'
+    '[Show question](command:ponder.showQuestion) · [Dismiss](command:ponder.dismissQuestion) · ' +
+    `[${stopAskingLabel(q.category)}](command:ponder.muteCategory)`
   );
 }
 

@@ -27,7 +27,7 @@ Existing tools (Copilot, Cursor, Claude Code) either generate code or answer onl
    - **Answer** in a reply box → Ponder evaluates the answer and responds (confirms, corrects, or asks a follow-up — Socratic style, at most 3 answers per question). A correct answer, or the third answer, ends the exchange: the question leaves the editor and the conversation stays in the panel until the next question. An answer that can't be checked (no model, a failed call, an unusable reply) says so and doesn't count; the learner can send it again. When the exchange is over, the panel ends with **Back to the code** (focuses the question's file and closes the area the panel is in) and **Ask me another**. If the third answer still isn't right, Ponder adds **📚 Worth reviewing**: one sentence from the model on what to read up on (no URLs; a sentence with one is dropped), or the concept if it gave none, and links Ponder builds itself from the concept and the language: the official documentation's search (Python, MDN, TypeScript, Java, C#, cppreference, Go, Rust, PHP, Kotlin, Swift, Ruby) and a DuckDuckGo search. Only the concept and the language go into the links, never the code or the answer; the panel opens a link in the browser only if it is one Ponder built.
    - **Ask for a hint** → progressively stronger hints (hint 1: nudge, hint 2: concept name, hint 3: point at exact issue). They come with the question, so a hint needs no model call. Never a full code solution unless the user turns on `ponder.allowFullSolutions`; then only the feedback on their last answer may show the fix, in one line.
    - **Disagree** with an assessment ("I disagree") → the result is marked `disputed`.
-   - **Dismiss** ("not now") or **mute** that type of question ("stop asking about naming").
+   - **Dismiss** ("not now") or **mute** that type of question (**Stop asking about naming**, in the panel and the hover). Muting adds the type to `ponder.mutedCategories` and removes the question; unlike a dismissal it doesn't count toward the back-off. A notification offers **Undo**.
 6. If Ponder has nothing valuable to say, it **stays silent**. Silence is a feature.
 
 ## 4. Question types (the "question engine")
@@ -49,7 +49,7 @@ Each question is tagged with a category so users can tune them. The ID is what t
 | **Language idioms** | `idiom` | Advice | "Is there a more idiomatic way to do this in Python?" |
 | **Style** | `style` | Style | "Does this file mix two quoting styles?" |
 
-Performance, Testing and Style are off by default (§10b); the learner turns them on. Muted categories are listed in the prompt as not allowed, and a reply using one is discarded.
+Performance, Testing and Style are off by default (§10b); the learner turns them on. Muted categories (`ponder.mutedCategories`) are listed in the prompt as not allowed, and a reply using one is discarded. With every category muted, Ponder doesn't call the model.
 
 Priority order when multiple apply: bug > security > edge case > concept > prediction > complexity > performance > testing > design > naming > idiom > style.
 

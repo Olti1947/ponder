@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FREQUENCY_PRESETS, frequencySync, modelFor, normalizeSettings } from '../../src/settings';
+import { FREQUENCY_PRESETS, frequencySync, modelFor, normalizeSettings, withMuted } from '../../src/settings';
+import { allowedCategories } from '../../src/tutor/categories';
 
 describe('normalizeSettings', () => {
   const defaults = {
@@ -12,6 +13,7 @@ describe('normalizeSettings', () => {
     languages: [],
     excludeGlobs: ['.env*', '**/secrets/**'],
     allowFullSolutions: false,
+    mutedCategories: ['performance', 'testing', 'style'],
   };
 
   it('uses defaults for missing or invalid values', () => {
@@ -174,5 +176,33 @@ describe('languages and exclusions', () => {
       '**/secrets/**',
       '**/gen/**',
     ]);
+  });
+});
+
+describe('muted categories', () => {
+  const muted = (raw: unknown) => normalizeSettings({ mutedCategories: raw }).mutedCategories;
+
+  it('defaults to Performance, Testing and Style when unset or not a list', () => {
+    expect(muted(undefined)).toEqual(['performance', 'testing', 'style']);
+    expect(muted('naming')).toEqual(['performance', 'testing', 'style']);
+  });
+
+  it('keeps an empty list: every type is on', () => {
+    expect(muted([])).toEqual([]);
+  });
+
+  it('keeps known IDs only, once each, in priority order', () => {
+    expect(muted(['style', 'naming', ' naming ', 'nonsense', 3, 'bug'])).toEqual(['bug', 'naming', 'style']);
+  });
+
+  it('the model may use every category except the muted ones', () => {
+    expect(allowedCategories(muted(['bug', 'security']))).not.toContain('bug');
+    expect(allowedCategories(muted(['bug', 'security']))).toContain('style');
+    expect(allowedCategories(muted([]))).toHaveLength(12);
+  });
+
+  it('muting adds the category in priority order, and does nothing if already muted', () => {
+    expect(withMuted(['performance', 'style'], 'naming')).toEqual(['performance', 'naming', 'style']);
+    expect(withMuted(['naming'], 'naming')).toBeUndefined();
   });
 });

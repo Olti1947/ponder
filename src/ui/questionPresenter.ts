@@ -263,7 +263,7 @@ export class QuestionPresenter implements vscode.Disposable {
     const s = this.shown;
     if (!s || doc.uri.toString() !== s.uri.toString() || pos.line < s.span.start || pos.line > s.span.end) return undefined;
     const md = new vscode.MarkdownString(hoverMarkdown(s.question));
-    md.isTrusted = { enabledCommands: ['ponder.showQuestion', 'ponder.dismissQuestion'] };
+    md.isTrusted = { enabledCommands: ['ponder.showQuestion', 'ponder.dismissQuestion', 'ponder.muteCategory'] };
     return new vscode.Hover(md);
   }
 

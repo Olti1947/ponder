@@ -36,8 +36,8 @@ const conversation: PanelState = {
   ],
 };
 
-/** A new question: Show in code, Hint, Not now and the answer box. */
-const questionOnly: PanelState = { ...conversation, hasQuestion: true, canAnswer: true, hintsLeft: 3, dispute: undefined, ended: undefined, messages: conversation.messages.slice(0, 1) };
+/** A new question: Show in code, Hint, Not now, Stop asking and the answer box. */
+const questionOnly: PanelState = { ...conversation, hasQuestion: true, stopAsking: 'Stop asking about edge cases', canAnswer: true, hintsLeft: 3, dispute: undefined, ended: undefined, messages: conversation.messages.slice(0, 1) };
 /** An answer is being checked. */
 const checking: PanelState = { ...questionOnly, checking: true, messages: conversation.messages.slice(0, 2) };
 /** Partly right, with a follow-up and a hint; still open. */

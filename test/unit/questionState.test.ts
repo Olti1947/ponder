@@ -85,7 +85,8 @@ describe('CodeLens and hover text', () => {
     expect(md).toContain('Edge case');
     expect(md).toContain('empty input');
     expect(md).not.toContain('[x](command:ponder.toggle)');
-    expect(md.match(/\]\(command:/g)).toHaveLength(2);
+    expect(md.match(/\]\(command:/g)).toHaveLength(3);
     expect(md).toContain('command:ponder.dismissQuestion');
+    expect(md).toContain('[Stop asking about edge cases](command:ponder.muteCategory)');
   });
 });

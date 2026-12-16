@@ -17,6 +17,7 @@ export function readSettings(): PonderSettings {
     languages: cfg.get('languages'),
     excludeGlobs: cfg.get('excludeGlobs'),
     allowFullSolutions: cfg.get('allowFullSolutions'),
+    mutedCategories: cfg.get('mutedCategories'),
   });
 }
 

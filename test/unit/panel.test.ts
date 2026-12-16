@@ -24,10 +24,15 @@ describe('panelState', () => {
       status: { kind: 'ready' },
       messages: [{ kind: 'ai', label: 'Edge case · line 7', text: q.question }],
       hasQuestion: true,
+      stopAsking: 'Stop asking about edge cases',
       canAnswer: true,
       checking: false,
       hintsLeft: 3,
     });
+  });
+
+  it('offers Stop asking only while the question waits', () => {
+    expect(panelState(open(startExchange(q.hints), false), 1000).stopAsking).toBeUndefined();
   });
 
   it('is empty when there is no question', () => {
@@ -117,7 +122,7 @@ describe('panelState', () => {
 
 describe('parseFromPanel: only exact shapes from the panel are acted on', () => {
   it('accepts the known messages', () => {
-    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree', 'confirmClose', 'cancelClose', 'backToCode', 'askAnother'] as const) {
+    for (const type of ['ready', 'showInCode', 'dismiss', 'turnOn', 'setUp', 'hint', 'disagree', 'confirmClose', 'cancelClose', 'backToCode', 'askAnother', 'mute'] as const) {
       expect(parseFromPanel({ type, extra: 'ignored' })).toEqual({ type });
     }
     expect(parseFromPanel({ type: 'answer', text: '  It returns 0  ' })).toEqual({ type: 'answer', text: 'It returns 0' });

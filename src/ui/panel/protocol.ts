@@ -20,8 +20,10 @@ export interface PanelState {
   status: PanelStatus;
   /** The conversation about the current question; empty when there is none. */
   messages: PanelMessage[];
-  /** A question is waiting in the editor: the panel offers Show in code and Not now. */
+  /** A question is waiting in the editor: the panel offers Show in code, Not now and Stop asking. */
   hasQuestion: boolean;
+  /** The waiting question's "Stop asking about edge cases" button; set when `hasQuestion`. */
+  stopAsking?: string;
   /** The exchange is open: the answer box shows. */
   canAnswer: boolean;
   /** An answer is being checked: the answer box and Hint wait. */
@@ -51,6 +53,7 @@ export type FromPanel =
   | { type: 'openLink'; url: string }
   | { type: 'backToCode' }
   | { type: 'askAnother' }
+  | { type: 'mute' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -75,6 +78,7 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'cancelClose':
     case 'backToCode':
     case 'askAnother':
+    case 'mute':
       return { type: m.type };
     case 'openLink':
       // The extension opens it only if it is one of the links it sent.
