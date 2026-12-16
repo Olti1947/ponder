@@ -2,7 +2,7 @@
 
 import { Question } from '../llm/prompts';
 import { PanelMessage, PanelState, PanelStatus } from '../ui/panel/protocol';
-import { CATEGORY_LABEL } from './categories';
+import { CATEGORY_LABEL, stopAskingLabel } from './categories';
 import { Exchange, hintsRemaining, Turn } from './exchange';
 
 /** The question the panel shows, with its exchange. */
@@ -48,6 +48,7 @@ export function panelState(conv: PanelConversation | undefined, sessionStartedAt
     status,
     messages: [{ kind: 'ai', label: `${CATEGORY_LABEL[question.category]} · line ${line}`, text: question.question }, ...exchange.turns.map(message)],
     hasQuestion: waiting,
+    ...(waiting ? { stopAsking: stopAskingLabel(question.category) } : {}),
     canAnswer: open,
     checking: exchange.checking,
     hintsLeft: open ? hintsRemaining(exchange) : 0,

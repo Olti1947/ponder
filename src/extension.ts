@@ -18,7 +18,8 @@ import {
 import { ApiKeyStore } from './llm/secrets';
 import { KeyVendor, PROVIDERS } from './llm/vendors';
 import { pickProvider } from './ui/providerPicker';
-import { modelFor, TIMING_KEYS } from './settings';
+import { modelFor, TIMING_KEYS, withMuted } from './settings';
+import { allowedCategories, CATEGORY_TOPIC } from './tutor/categories';
 import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { ResultStore } from './tutor/resultStore';
@@ -206,6 +207,11 @@ export function activate(context: vscode.ExtensionContext): void {
       'cannot-check': "Ponder can't check .gitignore for a file on another machine, so it doesn't send it.",
       'not-watched': "Ponder doesn't look at this kind of editor.",
     };
+    if (outcome === 'declined' && allowedCategories(readSettings().mutedCategories).length === 0) {
+      const open = await vscode.window.showInformationMessage('Ponder: every question type is muted, so there is nothing to ask.', 'Open Settings');
+      if (open) void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.mutedCategories');
+      return;
+    }
     const choice = await vscode.window.showInformationMessage(`Ponder: ${messages[outcome]}`, 'Show log');
     if (choice) log.show(true);
   };
@@ -256,6 +262,32 @@ export function activate(context: vscode.ExtensionContext): void {
       await shown.revealCode();
     }),
     vscode.commands.registerCommand('ponder.dismissQuestion', () => shown.dismiss()),
+    // "Stop asking about …": mutes the waiting question's type and removes the question. Unlike
+    // Dismiss, it doesn't count toward the back-off: the learner said what they don't want.
+    vscode.commands.registerCommand('ponder.muteCategory', async () => {
+      const category = shown.current?.question.category;
+      if (!category) return;
+      talk.dismissed();
+      shown.clear(`the learner muted ${category} questions`);
+      const muted = withMuted(readSettings().mutedCategories, category);
+      try {
+        if (muted) await updateSetting('mutedCategories', muted);
+      } catch (err) {
+        log.error(`Ponder: could not mute ${category}: ${String(err)}`);
+        return;
+      }
+      // Not modal and takes no focus; Undo puts the type back.
+      const choice = await vscode.window.showInformationMessage(
+        `Ponder won't ask about ${CATEGORY_TOPIC[category]} any more.`,
+        'Undo',
+        'Open Settings',
+      );
+      if (choice === 'Undo') {
+        await updateSetting('mutedCategories', readSettings().mutedCategories.filter((c) => c !== category));
+      } else if (choice === 'Open Settings') {
+        void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.mutedCategories');
+      }
+    }),
     vscode.commands.registerCommand('ponder.acceptOffer', async () => {
       const outcome = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Window, title: '$(sync~spin) Ponder is thinking…' },

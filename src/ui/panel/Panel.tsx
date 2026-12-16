@@ -92,6 +92,16 @@ export function Panel({ state, now, send }: Props) {
           <button type="button" className="secondary" onClick={() => send({ type: 'dismiss' })}>
             Not now
           </button>
+          {state.stopAsking && (
+            <button
+              type="button"
+              className="secondary"
+              title="Ponder won't ask this type of question again. Turn it back on in Settings (ponder.mutedCategories)."
+              onClick={() => send({ type: 'mute' })}
+            >
+              {state.stopAsking}
+            </button>
+          )}
         </div>
       )}
 

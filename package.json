@@ -61,6 +61,11 @@
         "category": "Ponder"
       },
       {
+        "command": "ponder.muteCategory",
+        "title": "Stop asking about this type of question",
+        "category": "Ponder"
+      },
+      {
         "command": "ponder.acceptOffer",
         "title": "Ready for a question",
         "category": "Ponder"
@@ -164,6 +169,10 @@
         {
           "command": "ponder.askAnother",
           "when": "false"
+        },
+        {
+          "command": "ponder.muteCategory",
+          "when": "false"
         }
       ],
       "view/title": [
@@ -244,6 +253,47 @@
           "minimum": 0,
           "maximum": 120,
           "markdownDescription": "Minimum minutes between two questions. Doubles after you dismiss 3 questions in a row. Changing it sets `#ponder.frequency#` to `custom`."
+        },
+        "ponder.mutedCategories": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "bug",
+              "security",
+              "edge_case",
+              "concept",
+              "prediction",
+              "complexity",
+              "performance",
+              "testing",
+              "design",
+              "naming",
+              "idiom",
+              "style"
+            ],
+            "enumDescriptions": [
+              "Bug spotting: a likely bug, asked as a question.",
+              "Security: where untrusted input ends up.",
+              "Edge cases: empty, one, huge or odd inputs.",
+              "Concept check: why you chose this.",
+              "Prediction: what this code will do.",
+              "Complexity: how the work grows with the input.",
+              "Performance: wasted work, e.g. a query in a loop.",
+              "Testing: which inputs a test would need.",
+              "Design and readability.",
+              "Naming.",
+              "Language idioms.",
+              "Style: consistent formatting and conventions."
+            ]
+          },
+          "uniqueItems": true,
+          "default": [
+            "performance",
+            "testing",
+            "style"
+          ],
+          "markdownDescription": "Question types Ponder never asks about. Performance, Testing and Style are muted until you turn them on. **Stop asking about …** on a question adds its type here."
         },
         "ponder.languages": {
           "type": "array",

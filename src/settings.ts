@@ -1,6 +1,7 @@
 // Pure types and helpers for Ponder's settings. No `vscode` import, so it is unit-testable.
 
 import { PROVIDER_IDS, ProviderId } from './llm/vendors';
+import { Category, CATEGORIES, DEFAULT_MUTED } from './tutor/categories';
 
 export type Preset = 'low' | 'medium' | 'high';
 /** `custom` uses the timing settings the user set; a preset ignores them. */
@@ -33,6 +34,8 @@ export interface PonderSettings {
   excludeGlobs: string[];
   /** After the last answer, feedback may show the fix (SPEC §3). Off by default. */
   allowFullSolutions: boolean;
+  /** Question types Ponder never asks about (SPEC §4), in priority order. Empty = none muted. */
+  mutedCategories: Category[];
 }
 
 /** `medium` is SPEC §5 and matches the package.json defaults of the timing settings. */
@@ -77,6 +80,7 @@ export function normalizeSettings(raw: {
   languages?: unknown;
   excludeGlobs?: unknown;
   allowFullSolutions?: unknown;
+  mutedCategories?: unknown;
 }): PonderSettings {
   const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
   return {
@@ -91,7 +95,24 @@ export function normalizeSettings(raw: {
     languages: stringList(raw.languages) ?? [],
     excludeGlobs: [...new Set([...DEFAULT_EXCLUDE_GLOBS, ...(stringList(raw.excludeGlobs) ?? [])])],
     allowFullSolutions: raw.allowFullSolutions === true,
+    mutedCategories: normalizeMuted(raw.mutedCategories),
   };
+}
+
+/**
+ * Known category IDs only, once each, in priority order. Not a list: the default muted set.
+ * An empty list is kept: the learner turned every type on.
+ */
+function normalizeMuted(raw: unknown): Category[] {
+  const list = stringList(raw);
+  if (!list) return [...DEFAULT_MUTED];
+  return CATEGORIES.filter((c) => list.includes(c));
+}
+
+/** The muted list after muting `category`, or undefined if it is already muted. */
+export function withMuted(muted: readonly Category[], category: Category): Category[] | undefined {
+  if (muted.includes(category)) return undefined;
+  return CATEGORIES.filter((c) => c === category || muted.includes(c));
 }
 
 /** The timing settings the user set, with `fallback` for unset or invalid ones. */

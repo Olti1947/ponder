@@ -27,11 +27,11 @@ export const CATEGORY_GROUPS: Readonly<Record<string, readonly Category[]>> = {
   Style: ['style'],
 };
 
-/** Off until the learner turns them on (SPEC §10b). Step 6 makes this the `ponder.mutedCategories` default. */
+/** Off until the learner turns them on (SPEC §10b): the `ponder.mutedCategories` default. */
 export const DEFAULT_MUTED: readonly Category[] = ['performance', 'testing', 'style'];
 
 /** The categories the model may use: all of them minus the muted ones, in priority order. */
-export function allowedCategories(muted: readonly Category[] = DEFAULT_MUTED): Category[] {
+export function allowedCategories(muted: readonly Category[]): Category[] {
   return CATEGORIES.filter((c) => !muted.includes(c));
 }
 
@@ -50,3 +50,22 @@ export const CATEGORY_LABEL: Readonly<Record<Category, string>> = {
   idiom: 'Idiom',
   style: 'Style',
 };
+
+/** How "Stop asking about …" names a category: "Stop asking about edge cases". */
+export const CATEGORY_TOPIC: Readonly<Record<Category, string>> = {
+  bug: 'bugs',
+  security: 'security',
+  edge_case: 'edge cases',
+  concept: 'concepts',
+  prediction: 'predictions',
+  complexity: 'complexity',
+  performance: 'performance',
+  testing: 'testing',
+  design: 'design',
+  naming: 'naming',
+  idiom: 'idioms',
+  style: 'style',
+};
+
+/** The label of the action that mutes `category` (panel button, hover link). */
+export const stopAskingLabel = (category: Category): string => `Stop asking about ${CATEGORY_TOPIC[category]}`;

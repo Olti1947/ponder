@@ -5,6 +5,7 @@ import { Analysis, parseAnalysis, Question } from '../llm/prompts';
 import { LLMProvider, ProviderFailure } from '../llm/provider';
 import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
+import { readSettings } from '../config';
 import { allowedCategories } from './categories';
 import { Evaluation } from './exchange';
 import { AskedBefore, isRepeat } from './repeats';
@@ -102,6 +103,12 @@ export class QuestionEngine {
 
   private async run(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void): Promise<AnalyzeOutcome> {
     const name = vscode.workspace.asRelativePath(req.doc.uri);
+    // Muted types are listed as not allowed in the prompt, and a reply using one is discarded.
+    const categories = allowedCategories(readSettings().mutedCategories);
+    if (categories.length === 0) {
+      this.log.info(`not asking about ${name}: every question type is muted (ponder.mutedCategories)`);
+      return 'declined';
+    }
     let lookup: ProviderLookup;
     try {
       lookup = await this.getProvider();
@@ -114,8 +121,6 @@ export class QuestionEngine {
     }
     const { provider } = lookup;
 
-    // Step 6 reads these from `ponder.mutedCategories`; until then, the default muted set.
-    const categories = allowedCategories();
     const context = buildContext({
       path: name,
       languageId: req.doc.languageId,
