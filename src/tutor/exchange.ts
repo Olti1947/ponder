@@ -123,9 +123,9 @@ export function dispute(ex: Exchange): Exchange {
 export type Ending = 'answered' | 'dismissed' | 'cleared';
 
 export interface ExchangeResult {
-  result: Verdict | 'dismissed';
-  /** The first answer's verdict; `dismissed` if they never answered. */
-  firstResult: Verdict | 'dismissed';
+  result: Verdict | 'dismissed' | 'unanswered';
+  /** The first answer's verdict; `dismissed` or `unanswered` if they never answered. */
+  firstResult: Verdict | 'dismissed' | 'unanswered';
   /** Answers that got a verdict, 0–3. */
   answers: number;
   hints: number;
@@ -135,13 +135,14 @@ export interface ExchangeResult {
 }
 
 /**
- * The result to record, or `undefined` for none: the last verdict once they answered;
- * `dismissed` if they said Not now without answering; nothing for a question that went away
- * unanswered, since that says nothing about what they understood.
+ * The result to record: the last verdict once they answered; `dismissed` if they said Not now
+ * without answering; `unanswered` for a question that went away without an answer (its lines
+ * changed, its file closed, a new question replaced it). That one counts as asked, but says
+ * nothing about what they understood, so it never counts toward a rate.
  */
-export function resultOf(ex: Exchange, ending: Ending): ExchangeResult | undefined {
+export function resultOf(ex: Exchange, ending: Ending): ExchangeResult {
   const common = { answers: ex.answers, hints: ex.hintsShown, reviewSuggested: ex.turns.some((t) => t.kind === 'review') };
   if (ex.verdict) return { result: ex.verdict, firstResult: ex.firstVerdict ?? ex.verdict, ...common, disputed: ex.disputed };
-  if (ending === 'dismissed') return { result: 'dismissed', firstResult: 'dismissed', ...common, disputed: false };
-  return undefined;
+  const result = ending === 'dismissed' ? 'dismissed' : 'unanswered';
+  return { result, firstResult: result, ...common, disputed: false };
 }

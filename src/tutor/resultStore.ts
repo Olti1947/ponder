@@ -9,7 +9,11 @@ export const MAX_RESULTS = 5_000;
  * Result records (SPEC §8) in the extension's `globalState`: on this computer only, kept across
  * restarts, never synced (`setKeysForSync` isn't called) and never sent anywhere.
  */
-export class ResultStore {
+export class ResultStore implements vscode.Disposable {
+  private readonly changed = new vscode.EventEmitter<void>();
+  /** A record was added, changed, or all were deleted: the progress tab refreshes. */
+  readonly onDidChange = this.changed.event;
+
   constructor(
     private readonly state: vscode.Memento,
     private readonly log: vscode.LogOutputChannel,
@@ -46,11 +50,17 @@ export class ResultStore {
   async reset(): Promise<number> {
     const n = this.all().length;
     await this.state.update(KEY, undefined);
+    this.changed.fire();
     this.log.info(`profile reset: ${n} results deleted`);
     return n;
   }
 
-  private save(results: ResultRecord[]): Thenable<void> {
-    return this.state.update(KEY, { v: RESULTS_VERSION, results } satisfies StoredResults);
+  private async save(results: ResultRecord[]): Promise<void> {
+    await this.state.update(KEY, { v: RESULTS_VERSION, results } satisfies StoredResults);
+    this.changed.fire();
+  }
+
+  dispose(): void {
+    this.changed.dispose();
   }
 }

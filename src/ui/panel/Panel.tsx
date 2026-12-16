@@ -181,6 +181,9 @@ function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) =
         Ponder asks when you pause after writing some code. To ask now, press <kbd>⌘</kbd> <kbd>⌥</kbd> <kbd>P</kbd> (
         <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>P</kbd>) in your code.
       </p>
+      <button type="button" className="link" onClick={() => send({ type: 'showProgress' })}>
+        See your progress
+      </button>
     </div>
   );
 }

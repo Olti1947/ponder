@@ -71,6 +71,11 @@
         "category": "Ponder"
       },
       {
+        "command": "ponder.showProgress",
+        "title": "Show progress",
+        "category": "Ponder"
+      },
+      {
         "command": "ponder.resetProfile",
         "title": "Reset profile",
         "category": "Ponder"
@@ -403,15 +408,16 @@
     }
   },
   "scripts": {
-    "build": "npm run build:extension && npm run build:panel",
+    "build": "npm run build:extension && npm run build:panel && npm run build:progress",
     "build:extension": "esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node --target=node20 --sourcemap",
     "build:panel": "esbuild src/ui/panel/main.tsx --bundle --outfile=dist/panel.js --format=iife --platform=browser --target=chrome120 --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --sourcemap",
+    "build:progress": "esbuild src/ui/progress/main.tsx --bundle --outfile=dist/progress.js --format=iife --platform=browser --target=chrome120 --jsx=automatic --define:process.env.NODE_ENV=\\\"production\\\" --sourcemap",
     "panel:dev": "vite panel-dev",
     "watch": "npm run build:extension -- --watch",
     "typecheck": "tsc --noEmit",
     "pretest": "node -e \"const [a,b]=process.versions.node.split('.').map(Number);if(a<22||(a===22&&b<12)){console.error('Ponder needs Node 22.12+ (you have '+process.version+'). Run: nvm use');process.exit(1)}\"",
     "test": "vitest run",
-    "vscode:prepublish": "npm run typecheck && npm run build:extension -- --minify && npm run build:panel -- --minify"
+    "vscode:prepublish": "npm run typecheck && npm run build:extension -- --minify && npm run build:panel -- --minify && npm run build:progress -- --minify"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

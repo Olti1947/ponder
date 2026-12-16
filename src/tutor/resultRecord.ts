@@ -6,7 +6,8 @@ import { Area, AREAS } from './areas';
 import { Category, CATEGORIES } from './categories';
 import { Verdict } from './exchange';
 
-export type ResultValue = Verdict | 'dismissed';
+/** `unanswered`: it went away without an answer. Counts as asked, never toward a rate. */
+export type ResultValue = Verdict | 'dismissed' | 'unanswered';
 /** How the question came: Ponder asked on its own, the learner accepted an offer, or asked. */
 export type Trigger = 'auto' | 'offer' | 'asked';
 
@@ -49,7 +50,7 @@ export interface StoredResults {
   results: ResultRecord[];
 }
 
-const RESULTS: readonly ResultValue[] = ['yes', 'partly', 'no', 'dismissed'];
+const RESULTS: readonly ResultValue[] = ['yes', 'partly', 'no', 'dismissed', 'unanswered'];
 const TRIGGERS: readonly Trigger[] = ['auto', 'offer', 'asked'];
 const MAX_CONCEPT_CHARS = 60;
 const MAX_DETAIL_CHARS = 80;

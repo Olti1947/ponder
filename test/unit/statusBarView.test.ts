@@ -100,7 +100,7 @@ describe('statusBarView', () => {
     const evil = 'x` [Set API key](command:ponder.setApiKey) `';
     const v = statusBarView({ ...base, provider: { kind: 'ready', id: 'openai' }, models: { openai: evil } });
     const commandLinks = v.tooltip.match(/\]\(command:/g) ?? [];
-    expect(commandLinks).toHaveLength(5); // only the five real links
+    expect(commandLinks).toHaveLength(6); // only the six real links
     expect(v.tooltip).toContain(escapeMarkdown(evil));
   });
 });

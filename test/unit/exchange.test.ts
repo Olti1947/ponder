@@ -175,9 +175,11 @@ describe('resultOf', () => {
     expect(resultOf(hint(startExchange(hints)), 'dismissed')).toEqual({ result: 'dismissed', firstResult: 'dismissed', answers: 0, hints: 1, ...none });
   });
 
-  it('is nothing for a question that went away unanswered (its lines changed, its file closed)', () => {
-    expect(resultOf(startExchange(hints), 'cleared')).toBeUndefined();
-    expect(resultOf(hint(startExchange(hints)), 'cleared')).toBeUndefined();
-    expect(resultOf(evaluationFailed(answer(startExchange(hints), 'a')!, 'x'), 'cleared')).toBeUndefined();
+  it('is "unanswered" for a question that went away without an answer (its lines changed, its file closed)', () => {
+    const unanswered = (hintsShown: number) => ({ result: 'unanswered', firstResult: 'unanswered', answers: 0, hints: hintsShown, ...none });
+    expect(resultOf(startExchange(hints), 'cleared')).toEqual(unanswered(0));
+    expect(resultOf(hint(startExchange(hints)), 'cleared')).toEqual(unanswered(1));
+    // An answer that couldn't be checked has no verdict: still unanswered.
+    expect(resultOf(evaluationFailed(answer(startExchange(hints), 'a')!, 'x'), 'cleared')).toMatchObject({ result: 'unanswered' });
   });
 });

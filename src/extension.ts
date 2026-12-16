@@ -24,6 +24,7 @@ import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { ResultStore } from './tutor/resultStore';
 import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
+import { ProgressView } from './ui/progressView';
 import { QuestionPresenter } from './ui/questionPresenter';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
@@ -187,6 +188,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'));
   panelView = panel;
+  const progress = new ProgressView(context.extensionUri, results);
   void refresh();
 
   /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
@@ -239,6 +241,9 @@ export function activate(context: vscode.ExtensionContext): void {
       if (outcome === 'asked') await panel.show();
       await reportOutcome(outcome, true);
     }),
+    results,
+    progress,
+    vscode.commands.registerCommand('ponder.showProgress', () => progress.show()),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
       const n = results.all().length;
       if (n === 0) {

@@ -26,3 +26,8 @@ body { margin: 0; font-family: Inter, system-ui, sans-serif; background: #111216
   --vscode-font-family: Inter, system-ui, sans-serif; --vscode-font-size: 13px;
   background: var(--vscode-sideBar-background); color: var(--vscode-foreground);
 }
+
+/* The progress tab: an editor tab, wider than the panel, on the editor background. */
+.tab { width: 860px; border: 1px solid #33363e; border-radius: 8px; overflow: hidden; }
+.theme-dark { --vscode-editor-background: #1e1f24; }
+.theme-light { --vscode-editor-background: #ffffff; }

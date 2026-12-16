@@ -1,0 +1,85 @@
+/* The progress tab: an editor tab, so it uses the editor's theme colours (--vscode-*). Same
+   tokens and type as the side panel and design/mockups.html: orange accent #d9822b, teal #2f7d74. */
+.progress {
+  --accent: #d9822b;
+  --teal: #2f7d74;
+  --ok: #5cc27a;
+  --bg: var(--vscode-editor-background, #1e1f24);
+  --fg: var(--vscode-foreground, #e8e9ed);
+  --muted: var(--vscode-descriptionForeground, #9aa0ad);
+  --surface: var(--vscode-editorWidget-background, #2f3139);
+  --line: var(--vscode-widget-border, var(--vscode-panel-border, #33363e));
+  display: flex; flex-direction: column; gap: 22px;
+  max-width: 920px; padding: 22px 26px 32px;
+  background: var(--bg); color: var(--fg);
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; }
+body {
+  background: var(--vscode-editor-background, #1e1f24);
+  color: var(--vscode-foreground, #e8e9ed);
+  font-family: var(--vscode-font-family, Inter, system-ui, sans-serif);
+  font-size: var(--vscode-font-size, 13px);
+  line-height: 1.45;
+}
+
+.ph {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: var(--muted);
+}
+.progress h2 {
+  margin: 0 0 8px;
+  font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
+}
+.progress section { display: flex; flex-direction: column; }
+
+.progress .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.tile {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 12px 14px; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+}
+.tile small { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.tile b { font-size: 26px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tile span { font-size: 12px; color: var(--muted); }
+
+.counts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.count {
+  padding: 5px 10px; border-radius: 6px; background: var(--surface);
+  border: 1px solid var(--line); border-left-width: 3px; font-variant-numeric: tabular-nums;
+}
+.count b { font-weight: 700; margin-right: 2px; }
+/* The panel's verdict marks: green for right, orange for partly and not quite; dashed for no answer. */
+.count.yes { border-left-color: var(--ok); }
+.count.partly, .count.no { border-left-color: var(--accent); }
+.count.skip { border-left-style: dashed; color: var(--muted); }
+
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+.progress table { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 620px; }
+.progress th, .progress td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.progress thead th {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--muted); background: var(--surface);
+}
+.progress tbody th { font-weight: 600; }
+.progress tbody tr:last-child th, .progress tbody tr:last-child td { border-bottom: 0; }
+.progress .n { text-align: right; }
+.progress td { font-variant-numeric: tabular-nums; }
+.progress td.few { color: var(--muted); font-style: italic; }
+
+.note { margin: 0; font-size: 12px; color: var(--muted); max-width: 72ch; }
+.empty { color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+.empty p { margin: 0; }
+
+.actions { display: flex; gap: 6px; }
+.progress button {
+  font: inherit; font-size: 12px; font-weight: 600;
+  padding: 4px 10px; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--vscode-button-border, transparent);
+  background: var(--vscode-button-secondaryBackground, #3a3d41);
+  color: var(--vscode-button-secondaryForeground, #fff);
+}
+.progress button:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
+.progress button:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
