@@ -2,6 +2,7 @@
 // and how the answers went, from the result records only (SPEC §8). Rendered in a VS Code
 // webview and, with mock data, in the dev page (panel-dev/progress.html).
 
+import { Assessment, LEVEL_LABEL, TREND_LABEL, TrendName } from '../../tutor/levels';
 import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tutor/progressStats';
 import { FromProgress } from './protocol';
 
@@ -46,13 +47,15 @@ export function Progress({ stats, send }: Props) {
             </ul>
           </section>
 
-          <StatsTable title="By question type" first="Type" rows={stats.categories.map((c) => ({ key: c.category, label: c.label, tally: c.tally }))} />
-          <StatsTable title="By area" first="Area" rows={stats.areas.map((a) => ({ key: a.area, label: a.label, tally: a.tally }))} />
+          <StatsTable title="By question type" first="Type" rows={stats.categories.map((c) => ({ key: c.category, label: c.label, tally: c.tally, assessment: c.assessment }))} />
+          <StatsTable title="By area" first="Area" rows={stats.areas.map((a) => ({ key: a.area, label: a.label, tally: a.tally, assessment: a.assessment }))} />
 
           <p className="note">
             Right, right first try and hints count the answers Ponder checked
             {o.disputed > 0 ? `, except ${plural(o.disputed, 'result')} you disagreed with (marked ⚑)` : ''}. Percentages appear once a
-            row has {MIN_ANSWERS} checked answers. Ponder keeps only how each question went, never your answers, your code or the
+            row has {MIN_ANSWERS} checked answers. Level reads your last 10 checked answers, recent weeks counting more: a
+            right answer without help counts fully, hints and extra tries count less. Trend compares the earlier and later half of
+            your recent answers (the last 8 weeks). Weakest rows come first. Ponder keeps only how each question went, never your answers, your code or the
             question, and only on this computer.
           </p>
           <div className="actions">
@@ -105,6 +108,32 @@ interface Row {
   key: string;
   label: string;
   tally: Tally;
+  assessment: Assessment;
+}
+
+const TREND_ARROW: Record<TrendName, string> = { improving: '↗', steady: '→', slipping: '↘' };
+
+/** The level as a labelled pill with its evidence under it; without one, when it comes. */
+function LevelCell({ a }: { a: Assessment }) {
+  if (!a.level) return <td className="none">{a.levelNote}</td>;
+  return (
+    <td>
+      <span className={`level ${a.level.level}`}>{LEVEL_LABEL[a.level.level]}</span>
+      <small>{a.level.evidence}</small>
+    </td>
+  );
+}
+
+function TrendCell({ a }: { a: Assessment }) {
+  if (!a.trend) return <td className="none">{a.trendNote}</td>;
+  return (
+    <td>
+      <span className="trend">
+        <span aria-hidden="true">{TREND_ARROW[a.trend.trend]}</span> {TREND_LABEL[a.trend.trend]}
+      </span>
+      <small>{a.trend.evidence}</small>
+    </td>
+  );
 }
 
 function StatsTable({ title, first, rows }: { title: string; first: string; rows: Row[] }) {
@@ -116,11 +145,10 @@ function StatsTable({ title, first, rows }: { title: string; first: string; rows
           <thead>
             <tr>
               <th scope="col">{first}</th>
+              <th scope="col">Level</th>
+              <th scope="col">Trend</th>
               <th scope="col" className="n">
                 Asked
-              </th>
-              <th scope="col" className="n">
-                Answered
               </th>
               <th scope="col">Right</th>
               <th scope="col">Right first try</th>
@@ -131,14 +159,12 @@ function StatsTable({ title, first, rows }: { title: string; first: string; rows
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ key, label, tally: t }) => (
+            {rows.map(({ key, label, tally: t, assessment }) => (
               <tr key={key}>
                 <th scope="row">{label}</th>
+                <LevelCell a={assessment} />
+                <TrendCell a={assessment} />
                 <td className="n">{t.asked}</td>
-                <td className="n">
-                  {t.answered}
-                  {t.disputed > 0 && <span title={`${plural(t.disputed, 'result')} you disagreed with`}> ⚑{t.disputed}</span>}
-                </td>
                 <Rate t={t} kind="right" />
                 <Rate t={t} kind="firstTry" />
                 <Rate t={t} kind="hints" />
@@ -154,5 +180,10 @@ function StatsTable({ title, first, rows }: { title: string; first: string; rows
 
 /** Counts always; the percentage only from `MIN_ANSWERS` answers (the footnote says so). */
 function Rate({ t, kind }: { t: Tally; kind: RateKind }) {
-  return <td className={t.scored === 0 ? 'none' : undefined}>{rateLabel(t, kind)}</td>;
+  return (
+    <td className={t.scored === 0 ? 'none' : undefined}>
+      {rateLabel(t, kind)}
+      {kind === 'right' && t.disputed > 0 && <span title={`${plural(t.disputed, 'result')} you disagreed with, not counted`}> · ⚑{t.disputed}</span>}
+    </td>
+  );
 }

@@ -4,6 +4,7 @@
 
 import { Area, AREA_LABEL, AREAS } from './areas';
 import { Category, CATEGORIES, CATEGORY_LABEL } from './categories';
+import { assess, Assessment } from './levels';
 import { ResultRecord } from './resultRecord';
 
 /** Fewer scored answers than this, and a rate shows its counts without a percentage. */
@@ -90,17 +91,23 @@ export interface CategoryStats {
   category: Category;
   label: string;
   tally: Tally;
+  /** Level and trend, with their evidence (`levels.ts`). */
+  assessment: Assessment;
 }
 
 export interface AreaStats {
   area: Area;
   label: string;
   tally: Tally;
+  assessment: Assessment;
 }
 
 export interface ProgressStats {
   overall: Tally;
-  /** Question types that came up, most asked first, then in priority order. */
+  /**
+   * Question types that came up: weakest level first, so what to work on leads; those without
+   * a level yet after them, most asked first, then in priority order.
+   */
   categories: CategoryStats[];
   /** Areas that came up, the same way. Stands in for concepts until the concept list (#32). */
   areas: AreaStats[];
@@ -108,19 +115,38 @@ export interface ProgressStats {
   weeks: number;
 }
 
-/** Groups records by `key`, keeping only groups that came up, most asked first, then in `order`. */
-function grouped<K extends string>(records: readonly ResultRecord[], order: readonly K[], key: (r: ResultRecord) => K): [K, Tally][] {
-  return order
-    .map((k): [K, Tally] => [k, tally(records.filter((r) => key(r) === k))])
-    .filter(([, t]) => t.asked > 0)
-    .sort((a, b) => b[1].asked - a[1].asked || order.indexOf(a[0]) - order.indexOf(b[0]));
+interface Group<K> {
+  key: K;
+  tally: Tally;
+  assessment: Assessment;
 }
 
-export function progressStats(records: readonly ResultRecord[]): ProgressStats {
+/**
+ * Groups records by `key`, keeping only groups that came up. Weakest level first; groups without
+ * a level after them, most asked first, then in `order`.
+ */
+function grouped<K extends string>(records: readonly ResultRecord[], order: readonly K[], key: (r: ResultRecord) => K, now: Date): Group<K>[] {
+  const levelOf = (g: Group<K>) => g.assessment.level?.score ?? Infinity;
+  return order
+    .map((k) => {
+      const mine = records.filter((r) => key(r) === k);
+      return { key: k, tally: tally(mine), assessment: assess(mine, now) };
+    })
+    .filter((g) => g.tally.asked > 0)
+    .sort((a, b) => levelOf(a) - levelOf(b) || b.tally.asked - a.tally.asked || order.indexOf(a.key) - order.indexOf(b.key));
+}
+
+/** `now` decides how old each week is, for levels and trends. */
+export function progressStats(records: readonly ResultRecord[], now: Date = new Date()): ProgressStats {
   return {
     overall: tally(records),
-    categories: grouped(records, CATEGORIES, (r) => r.category).map(([category, t]) => ({ category, label: CATEGORY_LABEL[category], tally: t })),
-    areas: grouped(records, AREAS, (r) => r.area).map(([area, t]) => ({ area, label: AREA_LABEL[area], tally: t })),
+    categories: grouped(records, CATEGORIES, (r) => r.category, now).map(({ key, tally: t, assessment }) => ({
+      category: key,
+      label: CATEGORY_LABEL[key],
+      tally: t,
+      assessment,
+    })),
+    areas: grouped(records, AREAS, (r) => r.area, now).map(({ key, tally: t, assessment }) => ({ area: key, label: AREA_LABEL[key], tally: t, assessment })),
     weeks: new Set(records.map((r) => r.week)).size,
   };
 }
