@@ -30,6 +30,12 @@ const rec = (category: Category, area: Area, result: ResultValue, more: Partial<
 });
 
 const records: ResultRecord[] = [
+  // Earlier weeks: edge cases were hard, naming was fine.
+  rec('edge_case', 'control-flow', 'no', { week: '2026-W47', hints: 2 }),
+  rec('edge_case', 'control-flow', 'no', { week: '2026-W48', answers: 3, hints: 3 }),
+  rec('naming', 'readability', 'yes', { week: '2026-W48' }),
+  rec('naming', 'readability', 'yes', { week: '2026-W49' }),
+  rec('naming', 'readability', 'partly', { week: '2026-W50', hints: 1 }),
   rec('edge_case', 'control-flow', 'yes'),
   rec('edge_case', 'control-flow', 'yes', { firstResult: 'partly', answers: 2, hints: 1 }),
   rec('edge_case', 'data-structures', 'no', { answers: 3, hints: 3, week: '2026-W49' }),
@@ -43,11 +49,15 @@ const records: ResultRecord[] = [
   rec('concept', 'types', 'dismissed'),
   rec('prediction', 'control-flow', 'yes', { week: '2026-W51' }),
   rec('naming', 'readability', 'dismissed'),
+  // Security is new and hard so far: Needs practice.
+  rec('security', 'security', 'no', { hints: 2 }),
+  rec('security', 'security', 'partly', { hints: 3 }),
+  rec('security', 'security', 'no', { week: '2026-W51' }),
 ];
 
 const views: [string, ReturnType<typeof progressStats>][] = [
   ['Results', progressStats(records)],
-  ['Two answers so far', progressStats([records[0], records[1], records[10]])],
+  ['Two answers so far', progressStats([records[5], records[6], records[15]])],
   ['No results yet', progressStats([])],
 ];
 

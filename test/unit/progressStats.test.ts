@@ -110,6 +110,18 @@ describe('progressStats', () => {
     ]);
   });
 
+  it('puts the weakest level first, then rows without a level yet', () => {
+    const now = new Date(Date.UTC(2026, 11, 16));
+    const many = (category: 'bug' | 'naming' | 'style', result: 'yes' | 'no', n: number) => Array.from({ length: n }, () => rec(result, { category, week: '2026-W51' }));
+    const s = progressStats([...many('bug', 'yes', 3), ...many('naming', 'no', 3), ...many('style', 'yes', 2), rec('unanswered', { category: 'style' })], now);
+    expect(s.categories.map((c) => [c.category, c.assessment.level?.level])).toEqual([
+      ['naming', 'needs-practice'],
+      ['bug', 'solid'],
+      ['style', undefined],
+    ]);
+    expect(s.categories[2].assessment.levelNote).toBe('needs 3 answers · has 2');
+  });
+
   it('says how many weeks the results span', () => {
     expect(stats.weeks).toBe(3);
     expect(progressStats([]).weeks).toBe(0);
