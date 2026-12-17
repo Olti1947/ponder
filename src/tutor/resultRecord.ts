@@ -134,3 +134,23 @@ function isRecord(r: unknown): r is ResultRecord {
     typeof x.disputed === 'boolean'
   );
 }
+
+/**
+ * A result for the log: only fields that can't carry code (type, area, result, counts, flags).
+ * Never `concept` or `detail`: the log is a file on disk that people paste into bug reports.
+ */
+export function describeRecord(r: ResultRecord): string {
+  const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const result = r.firstResult !== r.result ? `${r.result} (first: ${r.firstResult})` : r.result;
+  return [
+    r.category,
+    r.area,
+    result,
+    count(r.answers, 'answer'),
+    count(r.hints, 'hint'),
+    r.trigger,
+    ...(r.pasted ? ['pasted'] : []),
+    ...(r.disputed ? ['disputed'] : []),
+    ...(r.fixedAfter ? ['fixed afterwards'] : []),
+  ].join(' · ');
+}

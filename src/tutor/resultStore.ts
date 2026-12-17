@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { parseStoredResults, ResultRecord, RESULTS_VERSION, StoredResults } from './resultRecord';
+import { describeRecord, parseStoredResults, ResultRecord, RESULTS_VERSION, StoredResults } from './resultRecord';
 
 const KEY = 'ponder.results';
 /** Oldest results go first past this many: years of questions, a few hundred KB. */
@@ -23,7 +23,7 @@ export class ResultStore {
   async add(record: ResultRecord): Promise<ResultRecord> {
     const results = [...this.all(), record].slice(-MAX_RESULTS);
     await this.save(results);
-    this.log.info(`result recorded: ${JSON.stringify(record)}`);
+    this.log.info(`result recorded: ${describeRecord(record)}`);
     return record;
   }
 
@@ -38,7 +38,7 @@ export class ResultStore {
     if (i === -1) return undefined;
     results[i] = { ...results[i], ...patch };
     await this.save(results);
-    this.log.info(`result updated: ${JSON.stringify(results[i])}`);
+    this.log.info(`result updated: ${describeRecord(results[i])}`);
     return results[i];
   }
 

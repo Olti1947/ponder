@@ -154,6 +154,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - **Session summary** command (`Ponder: Summarize session`): shows what concepts came up, what the user got right, and 2–3 things to review. Exportable as Markdown.
 - `Ponder: Reset profile` deletes results and profile (after a confirmation).
 - **Storage (built in step 5):** `globalState` key `ponder.results`, as `{ "v": 1, "results": [...] }`, at most 5,000 records (oldest go first). Not synced. Records that don't parse are dropped; an unknown `v` reads as empty, never misread.
+- **The log holds no more than the result store** (Ponder: Show log is a file on disk that people paste into bug reports): a question is logged by file, lines, type, severity and timing, never its text or hints; a result by type, area, result, counts and flags (`describeRecord`), never `concept` or `detail`. Prompts are logged by size and line range only; answers and feedback never.
 
 ## 9. UI components (VS Code)
 
