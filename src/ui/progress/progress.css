@@ -96,3 +96,16 @@ body {
 }
 .progress button:hover { background: var(--vscode-button-secondaryHoverBackground, #45494e); }
 .progress button:focus-visible { outline: 1px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 1px; }
+
+/* Your level: what they said and what their answers show. */
+.progress .levelbar { gap: 6px; }
+.levels {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px;
+  padding: 10px 14px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line);
+}
+.levels > span { display: flex; flex-direction: column; gap: 2px; }
+.levels small { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.levels b { font-weight: 600; }
+.levels b.none { font-weight: 400; color: var(--muted); }
+.levels em { font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); }
+.levels button { margin-left: auto; }

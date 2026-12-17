@@ -156,3 +156,31 @@ describe('buildContext: the prompt', () => {
     expect(prompt.match(/<\/file>/g)).toHaveLength(1);
   });
 });
+
+describe('buildContext: what Ponder knows about them', () => {
+  it('leaves the section out when there is nothing to say', () => {
+    expect(buildContext(input()).prompt).not.toContain('About them');
+  });
+
+  it('gives the declared and computed level, and weak and solid topics', () => {
+    const { prompt } = buildContext(
+      input({ learner: { declared: 'beginner', overall: { level: 'getting-there', answers: 14 }, weak: ['edge cases', 'security'], solid: ['naming'] } }),
+    );
+    expect(prompt).toContain('About them (computed by Ponder from their past answers; never mention it in the question):');
+    expect(prompt).toContain('- They say they are beginner. Their answers so far: getting there overall (14 answers).');
+    expect(prompt).toContain('- Needs practice: edge cases, security.');
+    expect(prompt).toContain('- Solid: naming.');
+  });
+
+  it('only the lines it has', () => {
+    const { prompt } = buildContext(input({ learner: { weak: ['testing'], solid: [] } }));
+    expect(prompt).toContain('- Needs practice: testing.');
+    expect(prompt).not.toContain('They say');
+    expect(prompt).not.toContain('Solid:');
+  });
+
+  it('comes after the code, so the code stays first', () => {
+    const { prompt } = buildContext(input({ learner: { declared: 'advanced', weak: [], solid: [] } }));
+    expect(prompt.indexOf('About them')).toBeGreaterThan(prompt.indexOf('</diff>'));
+  });
+});

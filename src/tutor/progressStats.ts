@@ -104,6 +104,8 @@ export interface AreaStats {
 
 export interface ProgressStats {
   overall: Tally;
+  /** Level and trend over all results. */
+  assessment: Assessment;
   /**
    * Question types that came up: weakest level first, so what to work on leads; those without
    * a level yet after them, most asked first, then in priority order.
@@ -140,6 +142,7 @@ function grouped<K extends string>(records: readonly ResultRecord[], order: read
 export function progressStats(records: readonly ResultRecord[], now: Date = new Date()): ProgressStats {
   return {
     overall: tally(records),
+    assessment: assess(records, now),
     categories: grouped(records, CATEGORIES, (r) => r.category, now).map(({ key, tally: t, assessment }) => ({
       category: key,
       label: CATEGORY_LABEL[key],
