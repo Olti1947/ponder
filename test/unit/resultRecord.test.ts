@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRecord, isoWeek, parseStoredResults, RESULTS_VERSION, ResultRecord } from '../../src/tutor/resultRecord';
+import { buildRecord, describeRecord, isoWeek, parseStoredResults, RESULTS_VERSION, ResultRecord } from '../../src/tutor/resultRecord';
 
 const record: ResultRecord = {
   area: 'errors',
@@ -154,5 +154,22 @@ describe('parseStoredResults', () => {
   it('ignores a format it doesn’t know, rather than misreading it', () => {
     expect(parseStoredResults({ v: 99, results: [record] })).toEqual([]);
     expect(parseStoredResults([record])).toEqual([]);
+  });
+});
+
+describe('describeRecord: what the log says about a result', () => {
+  it('names how it went, in fields that cannot carry code', () => {
+    expect(describeRecord(record)).toBe('edge_case · errors · partly (first: no) · 2 answers · 1 hint · auto');
+    expect(describeRecord({ ...record, pasted: true, disputed: true, fixedAfter: true, answers: 1, hints: 0, result: 'yes', firstResult: 'yes' })).toBe(
+      'edge_case · errors · yes · 1 answer · 0 hints · auto · pasted · disputed · fixed afterwards',
+    );
+  });
+
+  it('never the concept or the detail: free text can pick up names from the code', () => {
+    const r = { ...record, concept: 'cartTotal reset', detail: 'total = 0 missing in checkout()' };
+    const line = describeRecord(r);
+    expect(line).not.toContain('cartTotal');
+    expect(line).not.toContain('checkout');
+    expect(line).not.toContain(r.detail);
   });
 });

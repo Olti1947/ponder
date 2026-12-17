@@ -189,10 +189,8 @@ export class QuestionEngine {
     this.recent.push({ path: name, category: analysis.category, concept: analysis.concept, anchor: analysis.anchor, question: analysis.question });
     if (this.recent.length > REMEMBERED_QUESTIONS) this.recent.shift();
     const { anchor } = analysis;
-    this.log.info(
-      `question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took}): ${analysis.question}`,
-    );
-    analysis.hints.forEach((h, i) => this.log.debug(`  hint ${i + 1}: ${h}`));
+    // Not the question or its hints: they name the learner's code, and the log is a file on disk.
+    this.log.info(`question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took})`);
     this.asked.fire({ question: analysis, doc: req.doc, text: req.after, pasted: req.pastedLines > 0, trigger: req.trigger });
     return 'asked';
   }
