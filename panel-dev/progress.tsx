@@ -8,6 +8,7 @@ import { findPatterns } from '../src/tutor/patterns';
 import { ResultRecord, ResultValue } from '../src/tutor/resultRecord';
 import { Category } from '../src/tutor/categories';
 import { Area } from '../src/tutor/areas';
+import { SummaryState } from '../src/ui/progress/protocol';
 import '../src/ui/progress/progress.css';
 
 const rec = (category: Category, area: Area, result: ResultValue, more: Partial<ResultRecord> = {}): ResultRecord => ({
@@ -63,8 +64,16 @@ const records: ResultRecord[] = [
   rec('security', 'security', 'no', { week: '2026-W51' }),
 ];
 
-const views: [string, ReturnType<typeof progressStats>, ('beginner' | undefined)?][] = [
+const written: SummaryState = {
+  kind: 'done',
+  text:
+    'You have answered 20 of the 27 questions so far. Naming and readability is solid, while security and edge cases need practice: 0 of 3 right on security. You often skip style questions.',
+};
+const views: [string, ReturnType<typeof progressStats>, ('beginner' | undefined)?, SummaryState?][] = [
   ['Results', progressStats(records), 'beginner'],
+  ['Summary written', progressStats(records), 'beginner', written],
+  ['Summary: writing', progressStats(records), 'beginner', { kind: 'busy' }],
+  ['Summary: not shown', progressStats(records), 'beginner', { kind: 'failed', message: "Couldn't put this into words. The numbers on this page are the full picture." }],
   ['Two answers so far', progressStats([records[5], records[6], records[15]])],
   ['No results yet', progressStats([])],
 ];
@@ -72,13 +81,13 @@ const views: [string, ReturnType<typeof progressStats>, ('beginner' | undefined)
 createRoot(document.getElementById('root')!).render(
   <div className="dev">
     {(['dark', 'light'] as const).flatMap((theme) =>
-      views.map(([name, stats, declared]) => (
+      views.map(([name, stats, declared, summary]) => (
         <figure key={theme + name}>
           <figcaption>
             {name} · {theme}
           </figcaption>
           <div className={`tab theme-${theme}`}>
-            <Progress stats={stats} declared={declared} patterns={stats.overall.asked > 3 ? findPatterns(records, []) : []} send={(m) => console.log('[progress → extension]', m)} />
+            <Progress stats={stats} declared={declared} summary={summary} patterns={stats.overall.asked > 3 ? findPatterns(records, []) : []} send={(m) => console.log('[progress → extension]', m)} />
           </div>
         </figure>
       )),

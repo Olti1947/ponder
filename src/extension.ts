@@ -192,7 +192,7 @@ export function activate(context: vscode.ExtensionContext): void {
   );
   const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'));
   panelView = panel;
-  const progress = new ProgressView(context.extensionUri, results, selfLevel);
+  const progress = new ProgressView(context.extensionUri, results, selfLevel, engine);
   void refresh();
   // Once, on first run: how much they have programmed (non-modal; ignoring it is fine).
   if (readSettings().enabled) void selfLevel.askOnFirstRun();

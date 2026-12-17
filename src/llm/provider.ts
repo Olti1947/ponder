@@ -13,6 +13,8 @@ export interface LLMProvider {
   analyze(prompt: string, signal: AbortSignal): Promise<string>;
   /** How good is the learner's answer? `allowFullSolutions`: the last feedback may show the fix. */
   evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string>;
+  /** The progress numbers in a few sentences, only when the learner asks (`parseSummary` checks it). */
+  summarize(prompt: string, signal: AbortSignal): Promise<string>;
 }
 
 /** A failed call, classified so Ponder can say what to fix. */

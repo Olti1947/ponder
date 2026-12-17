@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
-import { ANALYSIS_CALL, CallSpec, evaluationCall } from './requests';
+import { ANALYSIS_CALL, CallSpec, evaluationCall, SUMMARY_CALL } from './requests';
 
 /**
  * Copilot models that don't use up premium requests on Copilot Free, cheapest first. Used
@@ -40,6 +40,10 @@ export class CopilotProvider implements LLMProvider {
 
   evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string> {
     return this.call(evaluationCall(allowFullSolutions), prompt, signal);
+  }
+
+  summarize(prompt: string, signal: AbortSignal): Promise<string> {
+    return this.call(SUMMARY_CALL, prompt, signal);
   }
 
   private async call(spec: CallSpec, prompt: string, signal: AbortSignal): Promise<string> {

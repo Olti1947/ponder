@@ -3,7 +3,7 @@ import { parseFromProgress } from '../../src/ui/progress/protocol';
 
 describe('parseFromProgress: only exact shapes from the progress tab are acted on', () => {
   it('accepts the known messages', () => {
-    for (const type of ['ready', 'resetProfile', 'setLevel'] as const) expect(parseFromProgress({ type, extra: 1 })).toEqual({ type });
+    for (const type of ['ready', 'resetProfile', 'setLevel', 'summarize'] as const) expect(parseFromProgress({ type, extra: 1 })).toEqual({ type });
   });
 
   it('mute needs a real category', () => {

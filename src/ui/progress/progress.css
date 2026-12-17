@@ -120,3 +120,14 @@ body {
 .patterns li > span { display: flex; flex-direction: column; gap: 2px; }
 .patterns b { font-weight: 600; }
 .patterns small { font-size: 12px; color: var(--muted); }
+
+/* Summary in words: the model's sentences, set apart from Ponder's own numbers. */
+.progress .summary { gap: 8px; }
+.summary .actions { align-items: center; gap: 10px; }
+.words {
+  padding: 10px 14px; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--teal);
+}
+.words p { margin: 0 0 6px; max-width: 80ch; }
+.words small { font-size: 11.5px; color: var(--muted); }
+.progress button:disabled { opacity: .6; cursor: default; }
