@@ -11,7 +11,9 @@ import {
   jsonModeOf,
   openaiRequest,
   openaiText,
+  SUMMARY_CALL,
 } from '../../src/llm/requests';
+import { SUMMARY_SCHEMA, SUMMARY_SYSTEM_PROMPT } from '../../src/llm/summary';
 
 describe('anthropicRequest', () => {
   it('sends the system prompt, the context and the schema as structured output', () => {
@@ -69,6 +71,15 @@ describe('openaiRequest', () => {
       expect(body.response_format).toEqual({ type: 'json_object' });
       expect(JSON.stringify(body.messages)).toContain('Reply with one JSON object');
     }
+  });
+
+  it('the summary call has its own prompt and a strict schema, or its shape in words', () => {
+    const strict = openaiRequest('https://api.openai.com/v1', 'gpt-5-nano', 'facts', 'schema', SUMMARY_CALL);
+    expect(strict.body.response_format).toMatchObject({ json_schema: { name: 'ponder_summary', strict: true, schema: SUMMARY_SCHEMA } });
+    expect(JSON.stringify(strict.body.messages)).toContain('Write 3 or 4 sentences');
+    const plain = openaiRequest('http://localhost:11434/v1', 'llama3', 'facts', jsonModeOf('openaiCompatible'), SUMMARY_CALL);
+    expect(JSON.stringify(plain.body.messages)).toContain('{\\"summary\\": \\"…\\"}');
+    expect(anthropicRequest('claude-haiku-5-5', 'facts', SUMMARY_CALL).system).toBe(SUMMARY_SYSTEM_PROMPT);
   });
 
   it('custom endpoints get no response_format, only the prompt', () => {

@@ -7,7 +7,7 @@ import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tu
 import { CATEGORY_TOPIC } from '../../tutor/categories';
 import { SELF_LEVEL_LABEL, SelfLevel } from '../../tutor/learnerProfile';
 import { Pattern } from '../../tutor/patterns';
-import { FromProgress } from './protocol';
+import { FromProgress, SummaryState } from './protocol';
 
 interface Props {
   stats: ProgressStats;
@@ -15,12 +15,14 @@ interface Props {
   declared?: SelfLevel;
   /** Learning patterns, strongest first. */
   patterns: Pattern[];
+  /** The summary in words, once asked for. */
+  summary?: SummaryState;
   send: (msg: FromProgress) => void;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Progress({ stats, declared, patterns, send }: Props) {
+export function Progress({ stats, declared, patterns, summary, send }: Props) {
   const o = stats.overall;
   return (
     <div className="progress">
@@ -38,6 +40,8 @@ export function Progress({ stats, declared, patterns, send }: Props) {
         </div>
       ) : (
         <>
+          <Summary summary={summary} send={send} />
+
           <section className="tiles" aria-label="Overall">
             <Tile label="Questions asked" value={String(o.asked)} note={`${o.answered} answered · ${o.dismissed + o.unanswered} not answered`} />
             <RateTile label="Right" t={o} kind="right" />
@@ -111,6 +115,31 @@ function LevelBar({ declared, stats, send }: { declared?: SelfLevel; stats: Prog
         Ponder pitches its questions with these: it tells the model your level and the names of topics that need practice or are
         solid. Nothing else from here leaves this computer.
       </p>
+    </section>
+  );
+}
+
+/**
+ * "Summarize in words": the model phrases the numbers on this page, and Ponder checks every
+ * number in the reply against them before it shows. One call, only on a click.
+ */
+function Summary({ summary, send }: { summary?: SummaryState; send: (msg: FromProgress) => void }) {
+  const busy = summary?.kind === 'busy';
+  return (
+    <section className="summary" aria-label="In words" aria-live="polite">
+      {summary?.kind === 'done' && (
+        <div className="words">
+          <p>{summary.text}</p>
+          <small>Written by your model from the numbers on this page. Ponder checked every number in it.</small>
+        </div>
+      )}
+      {summary?.kind === 'failed' && <p className="note">{summary.message}</p>}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={() => send({ type: 'summarize' })}>
+          {busy ? 'Writing…' : summary?.kind === 'done' ? 'Write it again' : 'Summarize in words'}
+        </button>
+        {!summary && <span className="note">One call to your model. It gets the numbers on this page, nothing else.</span>}
+      </div>
     </section>
   );
 }

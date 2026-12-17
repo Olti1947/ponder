@@ -1,6 +1,6 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
-import { ANALYSIS_CALL, anthropicRequest, anthropicText, CallSpec, evaluationCall } from './requests';
+import { ANALYSIS_CALL, anthropicRequest, anthropicText, CallSpec, evaluationCall, SUMMARY_CALL } from './requests';
 
 export class AnthropicProvider implements LLMProvider {
   readonly id = 'anthropic';
@@ -20,6 +20,10 @@ export class AnthropicProvider implements LLMProvider {
 
   evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string> {
     return this.call(evaluationCall(allowFullSolutions), prompt, signal);
+  }
+
+  summarize(prompt: string, signal: AbortSignal): Promise<string> {
+    return this.call(SUMMARY_CALL, prompt, signal);
   }
 
   private async call(spec: CallSpec, prompt: string, signal: AbortSignal): Promise<string> {

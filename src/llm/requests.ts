@@ -4,6 +4,7 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { EVALUATION_JSON_INSTRUCTIONS, EVALUATION_SCHEMA, evaluationSystemPrompt } from './evaluation';
 import { ANALYSIS_SCHEMA, JSON_INSTRUCTIONS, SYSTEM_PROMPT } from './prompts';
+import { SUMMARY_JSON_INSTRUCTIONS, SUMMARY_SCHEMA, SUMMARY_SYSTEM_PROMPT } from './summary';
 import { KeyVendor } from './vendors';
 
 /**
@@ -38,6 +39,14 @@ export function evaluationCall(allowFullSolutions: boolean): CallSpec {
     jsonInstructions: EVALUATION_JSON_INSTRUCTIONS,
   };
 }
+
+/** "Summarize in words" in the progress tab: the computed numbers in a few sentences (SPEC §8). */
+export const SUMMARY_CALL: CallSpec = {
+  name: 'ponder_summary',
+  system: SUMMARY_SYSTEM_PROMPT,
+  schema: SUMMARY_SCHEMA,
+  jsonInstructions: SUMMARY_JSON_INSTRUCTIONS,
+};
 
 export function anthropicRequest(model: string, prompt: string, spec: CallSpec = ANALYSIS_CALL): Anthropic.MessageCreateParamsNonStreaming {
   return {

@@ -1,5 +1,5 @@
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
-import { ANALYSIS_CALL, CallSpec, evaluationCall, httpFailure, JsonMode, openaiRequest, openaiText } from './requests';
+import { ANALYSIS_CALL, CallSpec, evaluationCall, httpFailure, SUMMARY_CALL, JsonMode, openaiRequest, openaiText } from './requests';
 import { KeyVendor, PROVIDERS } from './vendors';
 
 /** OpenAI, Gemini, DeepSeek and custom endpoints, over plain `fetch` (SPEC §7). */
@@ -19,6 +19,10 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
   evaluate(prompt: string, signal: AbortSignal, allowFullSolutions: boolean): Promise<string> {
     return this.call(evaluationCall(allowFullSolutions), prompt, signal);
+  }
+
+  summarize(prompt: string, signal: AbortSignal): Promise<string> {
+    return this.call(SUMMARY_CALL, prompt, signal);
   }
 
   private async call(spec: CallSpec, prompt: string, signal: AbortSignal): Promise<string> {

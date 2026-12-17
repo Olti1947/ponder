@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { buildContext } from '../context/contextBuilder';
 import { parseEvaluation } from '../llm/evaluation';
+import { parseSummary } from '../llm/summary';
 import { Analysis, parseAnalysis, Question } from '../llm/prompts';
 import { LLMProvider, ProviderFailure } from '../llm/provider';
 import { FailureKind } from '../llm/requests';
@@ -49,6 +50,7 @@ export interface AskedQuestion {
 
 /** A checked answer, or what to tell the learner when it couldn't be checked. */
 export type EvaluateOutcome = { evaluation: Evaluation } | { failed: string };
+export type SummarizeOutcome = { text: string } | { failed: string };
 
 /** Questions shown to the model so it doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
@@ -231,6 +233,45 @@ export class QuestionEngine {
     this.onProblem(undefined);
     this.log.info(`answer checked: ${reply.evaluation.correct} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     return { evaluation: reply.evaluation };
+  }
+
+  /**
+   * "Summarize in words": the model phrases `facts`, and `parseSummary` checks the reply against
+   * them. Only when the learner asks; a reply that fails the check is never shown.
+   */
+  async summarize(prompt: string, facts: readonly string[], signal: AbortSignal): Promise<SummarizeOutcome> {
+    const couldnt = "Couldn't put this into words. The numbers on this page are the full picture.";
+    let lookup: ProviderLookup;
+    try {
+      lookup = await this.getProvider();
+    } catch (err) {
+      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
+    }
+    if ('reason' in lookup) {
+      this.log.info(`no model to write a summary: ${lookup.reason}`);
+      return { failed: `Ponder has no model to write a summary right now. ${lookup.reason}` };
+    }
+    const { provider } = lookup;
+    this.log.debug(`writing a summary (${prompt.length} chars) with ${provider.id} · ${provider.model}`);
+    let raw: string;
+    try {
+      raw = await provider.summarize(prompt, signal);
+    } catch (err) {
+      const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
+      if (f.kind === 'cancelled') return { failed: couldnt };
+      this.fail(provider.id, f);
+      return { failed: `${couldnt} (${f.message})` };
+    }
+    const reply = parseSummary(raw, facts);
+    if (!reply.ok) {
+      // The model answered, but not within the facts: not a provider problem, just not shown.
+      this.log.info(`summary not shown: ${reply.reason}`);
+      return { failed: couldnt };
+    }
+    this.failures = 0;
+    this.onProblem(undefined);
+    this.log.info('summary written');
+    return { text: reply.text };
   }
 
   dispose(): void {
