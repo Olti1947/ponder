@@ -137,6 +137,11 @@ describe('parseStoredResults', () => {
     expect(parseStoredResults({ v: RESULTS_VERSION, results: [record] })).toEqual([record]);
   });
 
+  it('reads a question that went away unanswered', () => {
+    const unanswered = { ...record, result: 'unanswered', firstResult: 'unanswered', answers: 0 };
+    expect(parseStoredResults({ v: RESULTS_VERSION, results: [unanswered] })).toEqual([unanswered]);
+  });
+
   it('starts empty when nothing was stored yet', () => {
     expect(parseStoredResults(undefined)).toEqual([]);
   });

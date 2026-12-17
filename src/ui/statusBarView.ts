@@ -37,6 +37,7 @@ export function statusBarView(s: StatusBarState): StatusBarView {
     `[${s.enabled ? 'Turn off' : 'Turn on'}](command:ponder.toggle)`,
     '[Switch provider](command:ponder.switchProvider)',
     '[Set API key](command:ponder.setApiKey)',
+    '[Your progress](command:ponder.showProgress)',
     '[Settings](command:workbench.action.openSettings?%22ponder%22)',
   ].join(' · ');
 

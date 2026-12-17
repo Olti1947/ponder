@@ -124,7 +124,7 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 
 Stored locally (VS Code `globalState` or a JSON file in the extension's storage dir). Nothing here leaves the learner's computer unless they join a class (§14).
 
-- **Results, not answers.** Each answered or dismissed question becomes one result record (a question that goes away unanswered, because its lines changed or its file closed, leaves none); the answer text, the code and the question text (which names the learner's variables and lines) are never stored:
+- **Results, not answers.** Every question Ponder asks becomes one result record: answered, dismissed, or `unanswered` when it went away without an answer (its lines changed, its file closed, a new question replaced it). An unanswered one counts as asked but says nothing about understanding, so it never counts toward a rate. The answer text, the code and the question text (which names the learner's variables and lines) are never stored:
 
   | Field | Example | Why |
   |---|---|---|
@@ -134,7 +134,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
   | `category` | `edge_case` | Groups results by learning goal (§4) |
   | `severity` | `info` / `warning` | `warning`: the question was about a likely bug in their own code |
   | `trigger` | `auto` / `offer` / `asked` | Asking for questions shows initiative |
-  | `result` | `yes` / `partly` / `no` / `dismissed` | The comprehension signal, from `answerEvaluator` |
+  | `result` | `yes` / `partly` / `no` / `dismissed` / `unanswered` | The comprehension signal, from `answerEvaluator` |
   | `firstResult` | `partly` | What they understood before any follow-up |
   | `answers` | `0`–`3` | How many tries it took |
   | `hints` | `0`–`3` | How much help it took |
@@ -149,6 +149,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
   - Every statement shows its evidence ("4 of 9 answers partly right, last 3 weeks"); too few results say "not enough answers yet".
   - Used to aim questions: weak concepts and level go into `contextBuilder`.
 - Self-declared level: beginner / intermediate / advanced (set on first run), refined by the results.
+- **Progress** (`Ponder: Show progress`, also linked from the status bar tooltip and the empty panel): an editor tab with the totals Ponder computes from the records (`progressStats`), overall, per question type and per area: questions asked, answered, right, right first try, hints per answer, and not answered (Not now or went away). Rates count only checked, undisputed answers and always show their counts ("6 of 9"); the percentage appears once a row has 3 such answers ("6 of 9 (67%)"), and a row without any says "no answers yet". Disputed results are marked ⚑. It updates as results come in.
 - **The learner sees all of it:** their results, their profile, and (in a class) exactly the summary their teacher gets. They can mark an assessment "I disagree".
 - Muted categories.
 - **Session summary** command (`Ponder: Summarize session`): shows what concepts came up, what the user got right, and 2–3 things to review. Exportable as Markdown.

@@ -54,6 +54,7 @@ export type FromPanel =
   | { type: 'backToCode' }
   | { type: 'askAnother' }
   | { type: 'mute' }
+  | { type: 'showProgress' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -79,6 +80,7 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'backToCode':
     case 'askAnother':
     case 'mute':
+    case 'showProgress':
       return { type: m.type };
     case 'openLink':
       // The extension opens it only if it is one of the links it sent.

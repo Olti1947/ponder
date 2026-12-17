@@ -234,10 +234,6 @@ export class Conversation implements vscode.Disposable {
     if (a.finished) return;
     a.finished = true;
     const result = resultOf(a.exchange, ending);
-    if (!result) {
-      this.log.debug(`no result recorded: the question ended (${ending}) without an answer`);
-      return;
-    }
     const record = buildRecord({
       question: a.question,
       ...result,

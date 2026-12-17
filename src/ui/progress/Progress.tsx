@@ -1,0 +1,158 @@
+// The progress tab (Ponder: Show progress): how many questions Ponder asked, of which types,
+// and how the answers went, from the result records only (SPEC §8). Rendered in a VS Code
+// webview and, with mock data, in the dev page (panel-dev/progress.html).
+
+import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tutor/progressStats';
+import { FromProgress } from './protocol';
+
+interface Props {
+  stats: ProgressStats;
+  send: (msg: FromProgress) => void;
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+export function Progress({ stats, send }: Props) {
+  const o = stats.overall;
+  return (
+    <div className="progress">
+      <header className="ph">
+        <span>🦉 Ponder · Your progress</span>
+        {o.asked > 0 && <span>{`${plural(o.asked, 'question')} · ${plural(stats.weeks, 'week')}`}</span>}
+      </header>
+
+      {o.asked === 0 ? (
+        <div className="empty">
+          <p>No results yet.</p>
+          <p>Each question Ponder asks shows up here: how many it asked, of which types, and how your answers went.</p>
+        </div>
+      ) : (
+        <>
+          <section className="tiles" aria-label="Overall">
+            <Tile label="Questions asked" value={String(o.asked)} note={`${o.answered} answered · ${o.dismissed + o.unanswered} not answered`} />
+            <RateTile label="Right" t={o} kind="right" />
+            <RateTile label="Right first try" t={o} kind="firstTry" />
+            <RateTile label="Hints" t={o} kind="hints" />
+          </section>
+
+          <section aria-label="How your answers went">
+            <h2>Answers</h2>
+            <ul className="counts">
+              <Count kind="yes" label="Right" n={o.yes} />
+              <Count kind="partly" label="Partly right" n={o.partly} />
+              <Count kind="no" label="Not quite" n={o.no} />
+              <Count kind="skip" label="Not now" n={o.dismissed} />
+              <Count kind="skip" label="Went away unanswered" n={o.unanswered} />
+            </ul>
+          </section>
+
+          <StatsTable title="By question type" first="Type" rows={stats.categories.map((c) => ({ key: c.category, label: c.label, tally: c.tally }))} />
+          <StatsTable title="By area" first="Area" rows={stats.areas.map((a) => ({ key: a.area, label: a.label, tally: a.tally }))} />
+
+          <p className="note">
+            Right, right first try and hints count the answers Ponder checked
+            {o.disputed > 0 ? `, except ${plural(o.disputed, 'result')} you disagreed with (marked ⚑)` : ''}. Percentages appear once a
+            row has {MIN_ANSWERS} checked answers. Ponder keeps only how each question went, never your answers, your code or the
+            question, and only on this computer.
+          </p>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => send({ type: 'resetProfile' })}>
+              Reset profile…
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="tile">
+      <small>{label}</small>
+      <b>{value}</b>
+      {note && <span>{note}</span>}
+    </div>
+  );
+}
+
+/**
+ * A rate as a big number with its evidence under it. With fewer than `MIN_ANSWERS` answers the
+ * counts are the big number, and the note says when the percentage comes.
+ */
+function RateTile({ label, t, kind }: { label: string; t: Tally; kind: RateKind }) {
+  if (t.scored === 0) return <Tile label={label} value="–" note="no answers yet" />;
+  if (t.scored < MIN_ANSWERS) {
+    if (kind === 'hints') return <Tile label={label} value={String(t.scoredHints)} note={`${t.scoredHints === 1 ? 'hint' : 'hints'} in ${plural(t.scored, 'answer')}`} />;
+    return <Tile label={label} value={rateLabel(t, kind)} note={`answers · % from ${MIN_ANSWERS}`} />;
+  }
+  if (kind === 'hints') {
+    return <Tile label={label} value={(t.scoredHints / t.scored).toFixed(1)} note={`per answer · ${plural(t.scoredHints, 'hint')} in all`} />;
+  }
+  const count = kind === 'right' ? t.scoredYes : t.firstTryRight;
+  return <Tile label={label} value={`${Math.round((count / t.scored) * 100)}%`} note={`${count} of ${t.scored} answers`} />;
+}
+
+function Count({ kind, label, n }: { kind: 'yes' | 'partly' | 'no' | 'skip'; label: string; n: number }) {
+  return (
+    <li className={`count ${kind}`}>
+      <b>{n}</b> {label}
+    </li>
+  );
+}
+
+interface Row {
+  key: string;
+  label: string;
+  tally: Tally;
+}
+
+function StatsTable({ title, first, rows }: { title: string; first: string; rows: Row[] }) {
+  return (
+    <section aria-label={title}>
+      <h2>{title}</h2>
+      <div className="tbl">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{first}</th>
+              <th scope="col" className="n">
+                Asked
+              </th>
+              <th scope="col" className="n">
+                Answered
+              </th>
+              <th scope="col">Right</th>
+              <th scope="col">Right first try</th>
+              <th scope="col">Hints</th>
+              <th scope="col" className="n">
+                Not answered
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ key, label, tally: t }) => (
+              <tr key={key}>
+                <th scope="row">{label}</th>
+                <td className="n">{t.asked}</td>
+                <td className="n">
+                  {t.answered}
+                  {t.disputed > 0 && <span title={`${plural(t.disputed, 'result')} you disagreed with`}> ⚑{t.disputed}</span>}
+                </td>
+                <Rate t={t} kind="right" />
+                <Rate t={t} kind="firstTry" />
+                <Rate t={t} kind="hints" />
+                <td className="n">{t.dismissed + t.unanswered}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Counts always; the percentage only from `MIN_ANSWERS` answers (the footnote says so). */
+function Rate({ t, kind }: { t: Tally; kind: RateKind }) {
+  return <td className={t.scored === 0 ? 'none' : undefined}>{rateLabel(t, kind)}</td>;
+}
