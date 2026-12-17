@@ -15,9 +15,9 @@ const vscode = acquireVsCodeApi();
 const root = createRoot(document.getElementById('root')!);
 const send = (m: FromProgress) => vscode.postMessage(m);
 
-root.render(<Progress stats={progressStats([])} send={send} />);
+root.render(<Progress stats={progressStats([])} patterns={[]} send={send} />);
 window.addEventListener('message', (e: MessageEvent<ToProgress>) => {
   if (e.data?.type !== 'stats') return;
-  root.render(<Progress stats={e.data.stats} declared={e.data.declared} send={send} />);
+  root.render(<Progress stats={e.data.stats} declared={e.data.declared} patterns={e.data.patterns ?? []} send={send} />);
 });
 vscode.postMessage({ type: 'ready' });
