@@ -18,6 +18,7 @@ export function readSettings(): PonderSettings {
     excludeGlobs: cfg.get('excludeGlobs'),
     allowFullSolutions: cfg.get('allowFullSolutions'),
     mutedCategories: cfg.get('mutedCategories'),
+    directConnection: cfg.get('network.directConnection'),
   });
 }
 
@@ -34,7 +35,7 @@ function explicitValue(cfg: vscode.WorkspaceConfiguration, key: string): unknown
  * `"scope": "machine"` in package.json: only user settings may set these, so a cloned
  * repository's `.vscode/settings.json` can't redirect the learner's code or key.
  */
-const USER_ONLY_KEYS = new Set(['provider', 'models', 'openaiCompatible.baseUrl']);
+const USER_ONLY_KEYS = new Set(['provider', 'models', 'openaiCompatible.baseUrl', 'network.directConnection']);
 
 /**
  * Writes `ponder.<key>`. Goes to user settings, unless the workspace already overrides

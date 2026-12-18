@@ -29,7 +29,9 @@ export async function gitIgnoreStatus(uri: vscode.Uri): Promise<GitIgnoreStatus>
   if (!ext) return 'not-ignored';
 
   try {
-    const api = (ext.isActive ? ext.exports : await ext.activate()).getAPI(1);
+    const exports = ext.isActive ? ext.exports : await withTimeout(Promise.resolve(ext.activate()));
+    if (!exports) return 'retry'; // git didn't start in time: don't send, ask again next time
+    const api = exports.getAPI(1);
     // Until git has looked for repositories, "no repository" can't be trusted.
     if (api.state !== 'initialized' && !(await initialized(api))) return 'retry';
     const repo = api.getRepository(uri);

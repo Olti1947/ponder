@@ -14,6 +14,7 @@ describe('normalizeSettings', () => {
     excludeGlobs: ['.env*', '**/secrets/**'],
     allowFullSolutions: false,
     mutedCategories: ['performance', 'testing', 'style'],
+    directConnection: 'auto',
   };
 
   it('uses defaults for missing or invalid values', () => {
@@ -204,5 +205,14 @@ describe('muted categories', () => {
   it('muting adds the category in priority order, and does nothing if already muted', () => {
     expect(withMuted(['performance', 'style'], 'naming')).toEqual(['performance', 'naming', 'style']);
     expect(withMuted(['naming'], 'naming')).toBeUndefined();
+  });
+});
+
+describe('network.directConnection', () => {
+  it('auto by default and for anything unknown; never and always kept', () => {
+    expect(normalizeSettings({}).directConnection).toBe('auto');
+    expect(normalizeSettings({ directConnection: 'sometimes' }).directConnection).toBe('auto');
+    expect(normalizeSettings({ directConnection: 'never' }).directConnection).toBe('never');
+    expect(normalizeSettings({ directConnection: 'always' }).directConnection).toBe('always');
   });
 });

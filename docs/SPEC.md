@@ -97,7 +97,8 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 - Not every vendor enforces JSON schemas strictly, so **validate every response against the schema ourselves**; treat invalid output as `{"ask": false}`.
 - **Default models** (when `ponder.models` has none): a small, cheap one per vendor: Anthropic `claude-haiku-5-5`, OpenAI `gpt-5-nano`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-v4-flash`. Copilot uses a model that doesn't spend premium requests when one is offered. A custom endpoint has no default: the learner sets the model their server runs.
 - **JSON per vendor:** Anthropic and OpenAI enforce the schema (structured outputs). Gemini and DeepSeek use JSON mode plus the shape in the prompt. Copilot and custom endpoints get the shape in the prompt only.
-- A call times out after 30 s. A rejected key, an empty balance or an unknown model shows one notification, and the status bar shows the problem until a call works or the provider, model or key changes.
+- **How calls reach the network (`transport.ts`).** Anthropic and OpenAI-compatible calls use VS Code's `fetch` first, which carries the user's proxy and system certificates (`http.fetchAdditionalSupport`), as company and school networks need. In VS Code 1.151 that wrapper hung for good on a learner's machine and ignored cancellation, while plain Node answered in 2 s. So when VS Code's `fetch` hasn't started a response within 10 s, the same call is sent again directly with `undici` (Node's own HTTP client, with its own connection pool), and the rest of the session goes direct; the log says so once. Only requests whose body can be sent twice are retried (JSON strings: all of Ponder's). `ponder.network.directConnection`: `auto` (default, as above), `never` (always VS Code's network, for users who must use a proxy), `always` (always direct). User settings only. Copilot (`vscode.lm`) is not affected.
+- A call times out after 30 s, and every step of it is bounded, not just the request (`withDeadline`): cancelling is only a request to VS Code, and a Copilot call waiting behind the "may Ponder use Copilot?" consent prompt never settled, so "Ponder is thinking…" stayed up for good. Listing Copilot's models and reading a key from the keychain end after 10 s, preparing the model as a whole after 25 s, activating the git extension after 1.5 s, and any provider call after 75 s (its own 30 s timeout plus an SDK retry). Copilot's model list is only asked for when the provider is `auto` or `copilot`, so a question for Anthropic never waits on Copilot. With the log at Debug, each step is logged (checking .gitignore, preparing the model, model ready, sending, reply after N s). A Copilot call with no answer in 30 s says at once that VS Code may be asking for consent (a dialog, or a notification under the bell). A rejected key, an empty balance or an unknown model shows one notification, and the status bar shows the problem until a call works or the provider, model or key changes.
 - Use **structured output** (tool use / JSON schema). Response schema:
 
 ```json
@@ -202,6 +203,7 @@ ponder.excludeGlobs: string[] (default [".env*", "**/secrets/**"])
 ponder.provider: "auto" | "copilot" | "anthropic" | "openai" | "gemini" | "deepseek" | "openaiCompatible" (default "auto")
 ponder.models: { [provider]: string } (model per provider; missing = provider default)
 ponder.openaiCompatible.baseUrl: string
+ponder.network.directConnection: "auto" | "never" | "always" (default "auto"; user settings only, see §7)
 // provider, models and baseUrl: user settings only ("scope": "machine"), see §7
 ponder.languages: string[] (empty = all)
 ```
@@ -270,6 +272,7 @@ Flow: `changeTracker` → `triggerPolicy` (should we even call?) → `contextBui
 - React for the webview panel, bundled with esbuild (`dist/panel.js`); Vite only for the dev page (`npm run panel:dev`), never shipped
 - `@anthropic-ai/sdk`; plain `fetch` for OpenAI-compatible vendors (no other LLM SDKs); `vscode.lm` for Copilot
 - `diff` npm package for line diffs
+- `undici` 6.x (Node's own HTTP client, MIT, no dependencies) for direct connections when VS Code's `fetch` stalls (§7). 6.x because it runs on Node 18.17+, which every supported VS Code has; it adds about 410 KB to the minified bundle
 - Vitest/Mocha for unit tests; `@vscode/test-electron` for integration tests
 
 ## 13. MVP scope (build this first)
