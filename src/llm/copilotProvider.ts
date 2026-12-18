@@ -1,13 +1,8 @@
 import * as vscode from 'vscode';
+import { modelList, pickModel } from './copilotModels';
 import { Cancelled, STEP_TIMEOUT_MS, TimedOut, withDeadline } from './deadline';
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
 import { ANALYSIS_CALL, CallSpec, evaluationCall, SUMMARY_CALL } from './requests';
-
-/**
- * Copilot models that don't use up premium requests on Copilot Free, cheapest first. Used
- * when `ponder.models.copilot` isn't set; otherwise the first model Copilot offers.
- */
-const PREFERRED_FAMILIES = ['gpt-5-mini', 'gpt-4.1', 'gpt-4o-mini', 'gpt-4o'];
 
 /** What a Copilot call that never answered most likely waited for. */
 const NO_ANSWER =
@@ -17,7 +12,11 @@ const NO_ANSWER =
 export class CopilotProvider implements LLMProvider {
   readonly id = 'copilot';
 
-  private constructor(private readonly chat: vscode.LanguageModelChat) {}
+  private constructor(
+    private readonly chat: vscode.LanguageModelChat,
+    /** The models Copilot offers extensions, for the log: "gpt-5-mini, claude-haiku-4.5". */
+    readonly offered: string,
+  ) {}
 
   get model(): string {
     return this.chat.id;
@@ -32,17 +31,9 @@ export class CopilotProvider implements LLMProvider {
       if (err instanceof TimedOut) throw new ProviderFailure('timeout', `Copilot didn't list its models within ${err.ms / 1000} s`);
       throw err;
     }
-    if (models.length === 0) throw new ProviderFailure('auth', 'GitHub Copilot isn’t available. Sign in to Copilot.');
-    if (configured) {
-      const match = models.find((m) => m.id === configured || m.family === configured);
-      if (!match) throw new ProviderFailure('model', `Copilot has no model "${configured}"`);
-      return new CopilotProvider(match);
-    }
-    for (const family of PREFERRED_FAMILIES) {
-      const match = models.find((m) => m.family === family);
-      if (match) return new CopilotProvider(match);
-    }
-    return new CopilotProvider(models[0]);
+    const picked = pickModel(models, configured);
+    if ('error' in picked) throw new ProviderFailure(models.length === 0 ? 'auth' : 'model', picked.error);
+    return new CopilotProvider(picked.model, modelList(models));
   }
 
   analyze(prompt: string, signal: AbortSignal): Promise<string> {

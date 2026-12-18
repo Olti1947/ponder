@@ -138,7 +138,11 @@ export function activate(context: vscode.ExtensionContext): void {
     const id = active.id;
     const configured = modelFor(settings.models, id);
     try {
-      if (id === 'copilot') return { provider: await CopilotProvider.create(configured) };
+      if (id === 'copilot') {
+        const provider = await CopilotProvider.create(configured);
+        log.debug(`Copilot offers extensions: ${provider.offered}`);
+        return { provider };
+      }
       const key = await apiKeys.get(id);
       if (!key && id !== 'openaiCompatible') return { reason: noKeyReason(id) };
       const model = configured || PROVIDERS[id].defaultModel;
