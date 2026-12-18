@@ -53,9 +53,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const statusBar = new PonderStatusBar();
   const log = vscode.window.createOutputChannel('Ponder', { log: true });
 
-  const availability = async (compatibleBaseUrl: string): Promise<ProviderAvailability> => {
+  /**
+   * What is set up. `checkCopilot: false` skips asking VS Code for Copilot's models, which can
+   * wait on Copilot's own sign-in: a question for Anthropic shouldn't wait on Copilot.
+   */
+  const availability = async (compatibleBaseUrl: string, checkCopilot = true): Promise<ProviderAvailability> => {
     const [copilotAvailable, keys] = await Promise.all([
-      isCopilotAvailable(),
+      checkCopilot ? isCopilotAvailable() : Promise.resolve(false),
       // A failing keychain (e.g. no keyring on Linux) must not take Copilot down with it.
       apiKeys.storedVendors().catch((err: unknown) => {
         console.error('[Ponder] Could not read SecretStorage:', err);
@@ -113,7 +117,9 @@ export function activate(context: vscode.ExtensionContext): void {
   /** The provider to call now, built from the settings and the stored key. */
   const lookupProvider = async (): Promise<ProviderLookup> => {
     const settings = readSettings();
-    const active = resolveProvider(settings.provider, await availability(settings.compatibleBaseUrl));
+    // Only auto and copilot can end up on Copilot.
+    const checkCopilot = settings.provider === 'auto' || settings.provider === 'copilot';
+    const active = resolveProvider(settings.provider, await availability(settings.compatibleBaseUrl, checkCopilot));
     if (active.kind === 'none') return { reason: active.reason };
     const id = active.id;
     const configured = modelFor(settings.models, id);

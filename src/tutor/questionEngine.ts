@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { buildContext } from '../context/contextBuilder';
 import { parseEvaluation } from '../llm/evaluation';
 import { parseSummary } from '../llm/summary';
+import { TimedOut, withDeadline } from '../llm/deadline';
 import { Analysis, parseAnalysis, Question } from '../llm/prompts';
 import { LLMProvider, ProviderFailure } from '../llm/provider';
 import { FailureKind } from '../llm/requests';
@@ -52,6 +53,11 @@ export interface AskedQuestion {
 export type EvaluateOutcome = { evaluation: Evaluation } | { failed: string };
 export type SummarizeOutcome = { text: string } | { failed: string };
 
+/** Preparing the model: Copilot's model list and the keychain, 10 s each at most, plus room. */
+const LOOKUP_TIMEOUT_MS = 25_000;
+/** A provider's own timeout is 30 s, and an SDK may retry once: past this, Ponder ends the call. */
+const PROVIDER_DEADLINE_MS = 75_000;
+
 /** Questions shown to the model so it doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
 /** Questions Ponder itself checks new ones against: a session's worth. */
@@ -92,6 +98,40 @@ export class QuestionEngine {
     }
   }
 
+  /**
+   * The provider to call, or why there is none. Bounded: a step that never answers (a model
+   * list, the keychain) must not leave "Ponder is thinking…" up for good, nor the engine busy.
+   */
+  private async lookup(): Promise<ProviderLookup> {
+    this.log.debug('preparing the model');
+    let lookup: ProviderLookup;
+    try {
+      lookup = await withDeadline(this.getProvider(), LOOKUP_TIMEOUT_MS);
+    } catch (err) {
+      lookup = {
+        reason: err instanceof TimedOut ? `preparing the model took over ${err.ms / 1000} s` : `couldn't prepare the model: ${String(err)}`,
+      };
+    }
+    this.log.debug('reason' in lookup ? `no model: ${lookup.reason}` : `model ready: ${lookup.provider.id} · ${lookup.provider.model}`);
+    return lookup;
+  }
+
+  /**
+   * A provider call, ended by Ponder if the provider's own timeout doesn't (an SDK retry after a
+   * timeout can take twice as long). Logs when the reply came.
+   */
+  private async bounded(provider: LLMProvider, call: Promise<string>): Promise<string> {
+    const started = Date.now();
+    try {
+      const reply = await withDeadline(call, PROVIDER_DEADLINE_MS);
+      this.log.debug(`reply from ${provider.id} after ${((Date.now() - started) / 1000).toFixed(1)} s`);
+      return reply;
+    } catch (err) {
+      if (err instanceof TimedOut) throw new ProviderFailure('timeout', `${provider.id} didn't answer within ${err.ms / 1000} s`);
+      throw err;
+    }
+  }
+
   /** Logs a failed call; problems the learner can fix, or that keep happening, reach the status bar. */
   private fail(provider: ProviderId, f: ProviderFailure): AnalyzeOutcome {
     this.failures++;
@@ -117,13 +157,7 @@ export class QuestionEngine {
       this.log.info(`not asking about ${name}: every question type is muted (ponder.mutedCategories)`);
       return 'declined';
     }
-    let lookup: ProviderLookup;
-    try {
-      this.log.debug('preparing the model');
-      lookup = await this.getProvider();
-    } catch (err) {
-      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
-    }
+    const lookup = await this.lookup();
     if ('reason' in lookup) {
       this.log.info(`no model to ask: ${lookup.reason}`);
       return 'failed';
@@ -152,7 +186,7 @@ export class QuestionEngine {
     const started = Date.now();
     onStart();
     try {
-      analysis = parseAnalysis(await provider.analyze(context.prompt, signal), context.window, categories);
+      analysis = parseAnalysis(await this.bounded(provider, provider.analyze(context.prompt, signal)), context.window, categories);
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
       if (f.kind === 'cancelled') {
@@ -204,13 +238,7 @@ export class QuestionEngine {
    * for a problem the learner can fix); the learner can send the answer again.
    */
   async evaluate(prompt: string, allowFullSolutions: boolean, signal: AbortSignal): Promise<EvaluateOutcome> {
-    let lookup: ProviderLookup;
-    try {
-      this.log.debug('preparing the model');
-      lookup = await this.getProvider();
-    } catch (err) {
-      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
-    }
+    const lookup = await this.lookup();
     if ('reason' in lookup) {
       this.log.info(`no model to check an answer: ${lookup.reason}`);
       return { failed: `Ponder has no model to check your answer right now. ${lookup.reason}` };
@@ -221,7 +249,7 @@ export class QuestionEngine {
     const started = Date.now();
     let raw: string;
     try {
-      raw = await provider.evaluate(prompt, signal, allowFullSolutions);
+      raw = await this.bounded(provider, provider.evaluate(prompt, signal, allowFullSolutions));
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
       if (f.kind !== 'cancelled') this.fail(provider.id, f);
@@ -244,13 +272,7 @@ export class QuestionEngine {
    */
   async summarize(prompt: string, facts: readonly string[], signal: AbortSignal): Promise<SummarizeOutcome> {
     const couldnt = "Couldn't put this into words. The numbers on this page are the full picture.";
-    let lookup: ProviderLookup;
-    try {
-      this.log.debug('preparing the model');
-      lookup = await this.getProvider();
-    } catch (err) {
-      lookup = { reason: `couldn't prepare the model: ${String(err)}` };
-    }
+    const lookup = await this.lookup();
     if ('reason' in lookup) {
       this.log.info(`no model to write a summary: ${lookup.reason}`);
       return { failed: `Ponder has no model to write a summary right now. ${lookup.reason}` };
@@ -259,7 +281,7 @@ export class QuestionEngine {
     this.log.debug(`writing a summary (${prompt.length} chars) with ${provider.id} · ${provider.model}`);
     let raw: string;
     try {
-      raw = await provider.summarize(prompt, signal);
+      raw = await this.bounded(provider, provider.summarize(prompt, signal));
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
       if (f.kind === 'cancelled') return { failed: couldnt };
