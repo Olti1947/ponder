@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { STEP_TIMEOUT_MS, withDeadline } from './deadline';
 import { KEY_VENDORS, KeyVendor, PROVIDERS, validateKey } from './vendors';
 
 const PREFIX = 'ponder.apiKey.';
@@ -27,7 +28,8 @@ export class ApiKeyStore {
   constructor(private readonly secrets: vscode.SecretStorage) {}
 
   get(vendor: KeyVendor): Thenable<string | undefined> {
-    return this.secrets.get(idOf(vendor));
+    // A keychain that never answers (e.g. a locked keyring) must not hold up a question.
+    return withDeadline(Promise.resolve(this.secrets.get(idOf(vendor))), STEP_TIMEOUT_MS);
   }
 
   async storedVendors(): Promise<Set<KeyVendor>> {

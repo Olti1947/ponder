@@ -4,6 +4,7 @@ import { AnthropicProvider } from './llm/anthropicProvider';
 import { isCopilotAvailable } from './llm/copilot';
 import { CopilotProvider } from './llm/copilotProvider';
 import { OpenAICompatibleProvider } from './llm/openaiCompatibleProvider';
+import { TimedOut } from './llm/deadline';
 import { ProviderFailure } from './llm/provider';
 import { jsonModeOf } from './llm/requests';
 import { providerChoices } from './llm/providerChoices';
@@ -130,6 +131,7 @@ export function activate(context: vscode.ExtensionContext): void {
         onProblem({ provider: id, kind: err.kind, message: err.message });
         return { reason: err.message };
       }
+      if (err instanceof TimedOut) return { reason: `the OS keychain didn't answer within ${err.ms / 1000} s, so Ponder can't read your ${PROVIDERS[id].label} key` };
       // E.g. the OS keychain can't be read (no keyring on Linux): say so instead of failing.
       return { reason: `couldn't prepare ${PROVIDERS[id].label}: ${String(err)}` };
     }
@@ -152,7 +154,7 @@ export function activate(context: vscode.ExtensionContext): void {
         ? 'Set API key'
         : p.kind === 'model' || p.kind === 'endpoint'
           ? 'Open Settings'
-          : p.kind === 'other'
+          : p.kind === 'other' || p.kind === 'timeout'
             ? 'Show log'
             : 'Switch provider';
     void vscode.window.showWarningMessage(`Ponder: ${p.message}.`, fix).then((choice) => {
@@ -199,8 +201,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   /** Tells the learner what happened after they asked for a question (Ask now, or an offer). */
   const reportOutcome = async (outcome: AskNowOutcome, another = false): Promise<void> => {
-    // A question shows itself in the editor: no message needed.
-    if (outcome === 'asked') return;
+    // A question shows itself in the editor: no message needed. A failure that raised a problem
+    // (e.g. Copilot waiting for consent) already has its own notification, which says what to do.
+    if (outcome === 'asked' || (outcome === 'failed' && problem)) return;
     const messages: Record<Exclude<AskNowOutcome, 'asked'>, string> = {
       off: 'Ponder is off. Turn it on from the status bar to get questions.',
       declined: another

@@ -97,7 +97,7 @@ Never send files matching `.gitignore` / a user-configurable exclude list (e.g. 
 - Not every vendor enforces JSON schemas strictly, so **validate every response against the schema ourselves**; treat invalid output as `{"ask": false}`.
 - **Default models** (when `ponder.models` has none): a small, cheap one per vendor: Anthropic `claude-haiku-5-5`, OpenAI `gpt-5-nano`, Gemini `gemini-3.5-flash-lite`, DeepSeek `deepseek-v4-flash`. Copilot uses a model that doesn't spend premium requests when one is offered. A custom endpoint has no default: the learner sets the model their server runs.
 - **JSON per vendor:** Anthropic and OpenAI enforce the schema (structured outputs). Gemini and DeepSeek use JSON mode plus the shape in the prompt. Copilot and custom endpoints get the shape in the prompt only.
-- A call times out after 30 s. A rejected key, an empty balance or an unknown model shows one notification, and the status bar shows the problem until a call works or the provider, model or key changes.
+- A call times out after 30 s, and every step of it is bounded, not just the request (`withDeadline`): cancelling is only a request to VS Code, and a Copilot call waiting behind the "may Ponder use Copilot?" consent prompt never settled, so "Ponder is thinking…" stayed up for good. Listing Copilot's models and reading a key from the keychain end after 10 s. A Copilot call with no answer in 30 s says at once that VS Code may be asking for consent (a dialog, or a notification under the bell). A rejected key, an empty balance or an unknown model shows one notification, and the status bar shows the problem until a call works or the provider, model or key changes.
 - Use **structured output** (tool use / JSON schema). Response schema:
 
 ```json

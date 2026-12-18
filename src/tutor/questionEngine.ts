@@ -96,7 +96,10 @@ export class QuestionEngine {
   private fail(provider: ProviderId, f: ProviderFailure): AnalyzeOutcome {
     this.failures++;
     this.log.warn(`${provider} call failed (${f.kind}): ${f.message}`);
-    if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model' || f.kind === 'endpoint') {
+    // A Copilot call that never answers is most often waiting for the consent prompt: say so at
+    // once, since the fix (allowing it) is the learner's.
+    const copilotSilent = f.kind === 'timeout' && provider === 'copilot';
+    if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model' || f.kind === 'endpoint' || copilotSilent) {
       this.onProblem({ provider, kind: f.kind, message: f.message });
     } else if (this.failures >= FAILURES_BEFORE_PROBLEM) {
       // Any failure that keeps happening (a rejected request, an unreachable server, replies
@@ -116,6 +119,7 @@ export class QuestionEngine {
     }
     let lookup: ProviderLookup;
     try {
+      this.log.debug('preparing the model');
       lookup = await this.getProvider();
     } catch (err) {
       lookup = { reason: `couldn't prepare the model: ${String(err)}` };
@@ -202,6 +206,7 @@ export class QuestionEngine {
   async evaluate(prompt: string, allowFullSolutions: boolean, signal: AbortSignal): Promise<EvaluateOutcome> {
     let lookup: ProviderLookup;
     try {
+      this.log.debug('preparing the model');
       lookup = await this.getProvider();
     } catch (err) {
       lookup = { reason: `couldn't prepare the model: ${String(err)}` };
@@ -241,6 +246,7 @@ export class QuestionEngine {
     const couldnt = "Couldn't put this into words. The numbers on this page are the full picture.";
     let lookup: ProviderLookup;
     try {
+      this.log.debug('preparing the model');
       lookup = await this.getProvider();
     } catch (err) {
       lookup = { reason: `couldn't prepare the model: ${String(err)}` };
