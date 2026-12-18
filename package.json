@@ -390,6 +390,22 @@
           "patternErrorMessage": "Enter an http:// or https:// URL, e.g. http://localhost:11434/v1. Leave empty if you don't use a custom endpoint.",
           "scope": "machine",
           "markdownDescription": "Base URL for `openaiCompatible`, e.g. `http://localhost:11434/v1` (Ollama) or `https://openrouter.ai/api/v1`."
+        },
+        "ponder.network.directConnection": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "never",
+            "always"
+          ],
+          "enumDescriptions": [
+            "Use VS Code's network settings (proxy, certificates). If a call gets no response within 10 s, use a direct connection for the rest of the session.",
+            "Always use VS Code's network settings. Choose this if you must go through a proxy.",
+            "Always connect directly, without VS Code's proxy and certificate settings."
+          ],
+          "default": "auto",
+          "scope": "machine",
+          "markdownDescription": "How Ponder's calls to Anthropic, OpenAI, Gemini, DeepSeek and custom endpoints reach the network. Copilot is not affected. User settings only."
         }
       }
     },
@@ -438,6 +454,7 @@
     "@anthropic-ai/sdk": "^1.18.0",
     "diff": "^9.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "undici": "^6.29.2"
   }
 }
