@@ -139,7 +139,7 @@ export function activate(context: vscode.ExtensionContext): void {
     const configured = modelFor(settings.models, id);
     try {
       if (id === 'copilot') {
-        const provider = await CopilotProvider.create(configured);
+        const provider = await CopilotProvider.create(configured, (message) => log.warn(message));
         log.debug(`Copilot offers extensions: ${provider.offered}`);
         return { provider };
       }
