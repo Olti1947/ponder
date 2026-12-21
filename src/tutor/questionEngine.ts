@@ -53,8 +53,8 @@ export interface AskedQuestion {
 export type EvaluateOutcome = { evaluation: Evaluation } | { failed: string };
 export type SummarizeOutcome = { text: string } | { failed: string };
 
-/** Preparing the model: Copilot's model list (20 s at most, checked twice) or the keychain (10 s), plus room. */
-const LOOKUP_TIMEOUT_MS = 45_000;
+/** Preparing the model: Copilot's model list (35 s at most; a second look is quick once it has loaded) or the keychain (10 s), plus room. */
+const LOOKUP_TIMEOUT_MS = 50_000;
 /** A provider's own timeout is 30 s (Copilot: 60 s, retry included), and an SDK may retry once: past this, Ponder ends the call. */
 const PROVIDER_DEADLINE_MS = 75_000;
 
@@ -140,8 +140,8 @@ export class QuestionEngine {
     const provider: ProviderId = llm.id;
     this.failures++;
     this.log.warn(`${provider} · ${llm.model} call failed (${f.kind}${started === undefined ? '' : `, ${seconds(started)}`}): ${f.message}`);
-    // A Copilot call that never answers is still warming up or waiting for the consent prompt:
-    // say so at once, since the learner can try again or allow it.
+    // A Copilot call that never answers may be waiting for the consent prompt, or Copilot is slow:
+    // say so at once, since the learner can allow it or try again.
     const copilotSilent = f.kind === 'timeout' && provider === 'copilot';
     if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model' || f.kind === 'endpoint' || copilotSilent) {
       this.onProblem({ provider, kind: f.kind, message: f.message });

@@ -5,7 +5,7 @@ const abortError = () => Object.assign(new Error('This operation was aborted'), 
 const noSleep = () => Promise.resolve();
 
 describe('isSelfAbort', () => {
-  it('recognises the abort Copilot raised during warm-up', () => {
+  it('recognises the abort Copilot raised on its own', () => {
     expect(isSelfAbort(abortError())).toBe(true);
   });
 
@@ -67,8 +67,8 @@ describe('retryOnSelfAbort', () => {
 });
 
 describe('NO_ANSWER', () => {
-  it('names the warm-up, not only the consent prompt', () => {
-    expect(NO_ANSWER).toMatch(/after VS Code starts/);
+  it('names the consent prompt first, then a slow start', () => {
+    expect(NO_ANSWER).toMatch(/may use Copilot, allow it.*after VS Code starts/);
     expect(NO_ANSWER).toMatch(/60 s/);
   });
 });

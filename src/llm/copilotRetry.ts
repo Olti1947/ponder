@@ -1,25 +1,27 @@
-// Copilot's first minute. Pure: no `vscode` import.
+// Copilot's slow start: its limits, its timeout message, and one retry. Pure: no `vscode` import.
 //
-// Measured on VS Code 1.151 with Copilot Chat 0.79: for about a minute after the window opens,
-// Copilot is still loading its model information (13–24 s in the learner's logs). Then
-// `selectChatModels` can take 18 s and return only some models, a call can take 27 s to start
-// answering, and Copilot can abort a call itself ("This operation was aborted") though nobody
-// cancelled it. Afterwards the same calls take 1–5 s. So Copilot gets longer limits than the HTTP
-// providers, and one retry when it aborts a call on its own.
+// Seen in a few runs on VS Code 1.151 with Copilot Chat 0.79, without a debugger, soon after the
+// window opened: `selectChatModels` took 18 and 29 s and returned only some models, a call took
+// 28 s, and Copilot aborted a call itself ("This operation was aborted") though nobody cancelled
+// it. Other runs took 1–5 s. So Copilot gets longer limits than the HTTP providers, and one retry
+// when it aborts a call on its own.
+//
+// Not the same thing: calls that never end when debugging Ponder with F5. That is a VS Code 1.151
+// bug; see the note in .vscode/launch.json.
 
 /** A Copilot call gives up after this long, retry included (HTTP providers: `CALL_TIMEOUT_MS`). */
 export const COPILOT_CALL_TIMEOUT_MS = 60_000;
 
 /** Listing Copilot's models gives up after this long (other steps: `STEP_TIMEOUT_MS`). */
-export const COPILOT_LIST_TIMEOUT_MS = 20_000;
+export const COPILOT_LIST_TIMEOUT_MS = 35_000;
 
 /** The pause before the one retry. */
 export const RETRY_DELAY_MS = 2_000;
 
 /** Said when a Copilot call doesn't answer within `COPILOT_CALL_TIMEOUT_MS`; the notification adds the last full stop. */
 export const NO_ANSWER =
-  `Copilot didn't answer in ${COPILOT_CALL_TIMEOUT_MS / 1000} s. It is often slow for a minute after VS Code starts: try again shortly. ` +
-  'If VS Code asked whether Ponder may use Copilot, allow it';
+  `Copilot didn't answer in ${COPILOT_CALL_TIMEOUT_MS / 1000} s. If VS Code asked whether Ponder may use Copilot, allow it. ` +
+  'Otherwise try again: Copilot can be slow just after VS Code starts';
 
 /**
  * An abort Copilot raised itself: a DOMException-style AbortError (code 20) or an "aborted"
