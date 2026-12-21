@@ -1,6 +1,5 @@
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
 import { ANALYSIS_CALL, CallSpec, evaluationCall, httpFailure, SUMMARY_CALL, JsonMode, openaiRequest, openaiText } from './requests';
-import type { FetchFn } from './transport';
 import { KeyVendor, PROVIDERS } from './vendors';
 
 /** OpenAI, Gemini, DeepSeek and custom endpoints, over plain `fetch` (SPEC §7). */
@@ -10,8 +9,6 @@ export class OpenAICompatibleProvider implements LLMProvider {
     private readonly baseUrl: string,
     readonly model: string,
     private readonly mode: JsonMode,
-    /** The transport's fetch: VS Code's first, direct when it stalls (`transport.ts`). */
-    private readonly fetch: FetchFn,
     /** Optional for custom endpoints: local servers like Ollama need none. */
     private readonly apiKey?: string,
   ) {}
@@ -34,7 +31,7 @@ export class OpenAICompatibleProvider implements LLMProvider {
     let res: Response;
     let text: string;
     try {
-      res = await this.fetch(url, {
+      res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}) },
         body: JSON.stringify(body),

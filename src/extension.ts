@@ -5,8 +5,6 @@ import { isCopilotAvailable } from './llm/copilot';
 import { CopilotProvider } from './llm/copilotProvider';
 import { OpenAICompatibleProvider } from './llm/openaiCompatibleProvider';
 import { TimedOut } from './llm/deadline';
-import { directFetch } from './llm/directFetch';
-import { createTransport } from './llm/transport';
 import { ProviderFailure } from './llm/provider';
 import { jsonModeOf } from './llm/requests';
 import { providerChoices } from './llm/providerChoices';
@@ -117,18 +115,6 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   /** The provider to call now, built from the settings and the stored key. */
-  // One transport for the session: VS Code's fetch (the user's proxy and certificates) first; if
-  // it doesn't start a response within 10 s, this call and the rest go direct (transport.ts).
-  const transport = createTransport({
-    editorFetch: (input, init) => globalThis.fetch(input, init),
-    directFetch,
-    mode: () => readSettings().directConnection,
-    onSwitch: () =>
-      log.warn(
-        "VS Code's network layer didn't respond within 10 s; using a direct connection for the rest of this session (ponder.network.directConnection)",
-      ),
-  });
-
   const lookupProvider = async (): Promise<ProviderLookup> => {
     const settings = readSettings();
     // Only auto and copilot can end up on Copilot.
@@ -147,9 +133,9 @@ export function activate(context: vscode.ExtensionContext): void {
       if (!key && id !== 'openaiCompatible') return { reason: noKeyReason(id) };
       const model = configured || PROVIDERS[id].defaultModel;
       if (!model) return { reason: 'Set the model your server runs in ponder.models, e.g. { "openaiCompatible": "llama3.2" }.' };
-      if (id === 'anthropic') return { provider: new AnthropicProvider(key!, model, transport.fetch) };
+      if (id === 'anthropic') return { provider: new AnthropicProvider(key!, model) };
       const baseUrl = id === 'openaiCompatible' ? settings.compatibleBaseUrl : PROVIDERS[id].baseUrl!;
-      return { provider: new OpenAICompatibleProvider(id, baseUrl, model, jsonModeOf(id), transport.fetch, key) };
+      return { provider: new OpenAICompatibleProvider(id, baseUrl, model, jsonModeOf(id), key) };
     } catch (err) {
       if (err instanceof ProviderFailure) {
         onProblem({ provider: id, kind: err.kind, message: err.message });
