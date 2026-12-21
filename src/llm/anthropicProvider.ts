@@ -1,6 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { CALL_TIMEOUT_MS, LLMProvider, ProviderFailure } from './provider';
-import type { FetchFn } from './transport';
 import { ANALYSIS_CALL, anthropicRequest, anthropicText, CallSpec, evaluationCall, SUMMARY_CALL } from './requests';
 
 export class AnthropicProvider implements LLMProvider {
@@ -10,11 +9,9 @@ export class AnthropicProvider implements LLMProvider {
   constructor(
     apiKey: string,
     readonly model: string,
-    /** The transport's fetch: VS Code's first, direct when it stalls (`transport.ts`). */
-    fetch: FetchFn,
   ) {
     // One retry for a dropped connection or a 5xx; the next pause tries again anyway.
-    this.client = new Anthropic({ apiKey, maxRetries: 1, timeout: CALL_TIMEOUT_MS, fetch });
+    this.client = new Anthropic({ apiKey, maxRetries: 1, timeout: CALL_TIMEOUT_MS });
   }
 
   analyze(prompt: string, signal: AbortSignal): Promise<string> {

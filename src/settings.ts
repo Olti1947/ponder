@@ -2,7 +2,6 @@
 
 import { PROVIDER_IDS, ProviderId } from './llm/vendors';
 import { Category, CATEGORIES, DEFAULT_MUTED } from './tutor/categories';
-import { DIRECT_MODES, DirectMode } from './llm/transport';
 
 export type Preset = 'low' | 'medium' | 'high';
 /** `custom` uses the timing settings the user set; a preset ignores them. */
@@ -37,8 +36,6 @@ export interface PonderSettings {
   allowFullSolutions: boolean;
   /** Question types Ponder never asks about (SPEC §4), in priority order. Empty = none muted. */
   mutedCategories: Category[];
-  /** How HTTP model calls reach the network (`transport.ts`): `auto` falls back to direct when VS Code's fetch stalls. */
-  directConnection: DirectMode;
 }
 
 /** `medium` is SPEC §5 and matches the package.json defaults of the timing settings. */
@@ -84,7 +81,6 @@ export function normalizeSettings(raw: {
   excludeGlobs?: unknown;
   allowFullSolutions?: unknown;
   mutedCategories?: unknown;
-  directConnection?: unknown;
 }): PonderSettings {
   const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
   return {
@@ -100,7 +96,6 @@ export function normalizeSettings(raw: {
     excludeGlobs: [...new Set([...DEFAULT_EXCLUDE_GLOBS, ...(stringList(raw.excludeGlobs) ?? [])])],
     allowFullSolutions: raw.allowFullSolutions === true,
     mutedCategories: normalizeMuted(raw.mutedCategories),
-    directConnection: DIRECT_MODES.includes(raw.directConnection as DirectMode) ? (raw.directConnection as DirectMode) : 'auto',
   };
 }
 
