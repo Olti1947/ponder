@@ -10,6 +10,7 @@ const started = Date.now() - 14 * 60_000;
 
 /** The mockups' conversation, finished: the question has left the editor, the thread stays. */
 const conversation: PanelState = {
+  canSummarize: true,
   sessionStartedAt: started,
   status: { kind: 'ready' },
   hasQuestion: false,
@@ -87,6 +88,7 @@ const outOfAnswers: PanelState = {
 };
 /** × clicked while the question waits. */
 const confirmingClose: PanelState = { ...partly, confirmingClose: true };
+const summaryEmpty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [], summary: 'empty' };
 const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [] };
 const off: PanelState = { ...empty, status: { kind: 'off' } };
 const setup: PanelState = {
@@ -94,8 +96,58 @@ const setup: PanelState = {
   status: { kind: 'setup', reason: 'No model available. Sign in to GitHub Copilot (free), or run "Ponder: Set API key".' },
 };
 
+const links = (docs: string) => [
+  { label: docs, url: 'https://example.com/docs' },
+  { label: 'Web search', url: 'https://example.com/web' },
+];
+/** The mockups' session summary, with Ponder's links. */
+const summary: PanelState = {
+  ...conversation,
+  summary: {
+    day: 'Today',
+    duration: '1 h 12 min',
+    languages: 'Java + Python',
+    questions: 7,
+    right: 5,
+    neededHints: 2,
+    disputed: 0,
+    concepts: [
+      { concept: 'Reference vs value equality', rating: 'review' },
+      { concept: 'Empty-input edge cases', rating: 'solid' },
+      { concept: 'Off-by-one in loops', rating: 'solid' },
+      { concept: 'Big-O of nested loops', rating: 'revisit' },
+    ],
+    review: [
+      { concept: 'Big-O of nested loops', links: links('Python docs') },
+      { concept: 'Reference vs value equality', links: links('Java docs') },
+    ],
+  },
+};
+/** Every rating, a disputed result, a long concept, nothing to review, and a question waiting underneath. */
+const summaryEdge: PanelState = {
+  ...questionOnly,
+  summary: {
+    day: '20 December 2026',
+    duration: 'under a minute',
+    languages: 'TypeScript',
+    questions: 3,
+    right: 1,
+    neededHints: 0,
+    disputed: 1,
+    concepts: [
+      { concept: 'narrowing a discriminated union inside a callback', rating: 'solid' },
+      { concept: 'optional chaining', rating: 'unanswered' },
+      { concept: 'index signatures', rating: 'disputed' },
+    ],
+    review: [],
+  },
+};
+
 const log = (m: unknown) => console.log('[panel → extension]', m);
 const views: [string, PanelState][] = [
+  ['Session summary (mockups)', summary],
+  ['Session summary: edge cases', summaryEdge],
+  ['Session summary: empty', summaryEmpty],
   ['Answered (mockups)', conversation],
   ['Out of answers', outOfAnswers],
   ['New question', questionOnly],

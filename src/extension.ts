@@ -264,6 +264,7 @@ export function activate(context: vscode.ExtensionContext): void {
     selfLevel,
     progress,
     vscode.commands.registerCommand('ponder.showProgress', () => progress.show()),
+    vscode.commands.registerCommand('ponder.summarizeSession', () => panel.showSummary()),
     vscode.commands.registerCommand('ponder.setLevel', () => selfLevel.pick()),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
       // The profile: the results and the level the learner gave.
@@ -281,6 +282,7 @@ export function activate(context: vscode.ExtensionContext): void {
       );
       if (choice !== 'Delete') return;
       await results.reset();
+      conversation.forgetSession();
       await selfLevel.set(undefined);
       vscode.window.showInformationMessage('Ponder: your profile is deleted.');
     }),

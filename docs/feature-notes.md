@@ -112,6 +112,8 @@ didn't) ask. Updated with every PR that adds such a feature.
 |---|---|---|---|
 | Results, not answers | Ponder keeps the result of each answered question (concept, right or not, hints used), never your answer or your code. | 🕒 step 5 | ☐ |
 | Your learning profile | See which concepts you've mastered and which need work, with the evidence behind each. | 🕒 Phase 2 | ☐ |
+| Session summary | **Ponder: Summarize session**, or **Summarize this session** in the panel after a question: what came up, how it went and what to review. It costs no model call. Reloading VS Code starts a new session. | 🔄 #10 | ☐ |
+| Export your session | **Export as Markdown** in the summary opens it as a new file you can read, then save. It never holds your code or answers. | 🔄 #10 | ☐ |
 | "I disagree" | Mark an assessment you think is wrong. | 🕒 step 5 | ☐ |
 | Sharing with a teacher | Join a class to share your results and a summary, never answers or code. Stop sharing any time. | 🕒 later | ☐ |
 

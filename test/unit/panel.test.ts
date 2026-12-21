@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Question } from '../../src/llm/prompts';
 import { addReview, answer, dispute, evaluated, evaluationFailed, hint, startExchange } from '../../src/tutor/exchange';
 import { panelState } from '../../src/tutor/panelState';
-import { MAX_ANSWER_CHARS, parseFromPanel, SESSION_GAP_MS, sessionAfterQuestion, sessionLabel, splitInlineCode } from '../../src/ui/panel/protocol';
+import { MAX_ANSWER_CHARS, parseFromPanel, sessionLabel, splitInlineCode } from '../../src/ui/panel/protocol';
 
 const q: Question = {
   category: 'edge_case',
@@ -144,20 +144,6 @@ describe('parseFromPanel: only exact shapes from the panel are acted on', () => 
     expect(parseFromPanel({ type: 'openLink', url: 42 })).toBeUndefined();
     expect(parseFromPanel({ type: 'answer', text: '   ' })).toBeUndefined();
     expect(parseFromPanel({ type: 'answer', text: 'x'.repeat(MAX_ANSWER_CHARS + 1) })).toBeUndefined();
-  });
-});
-
-describe('sessionAfterQuestion: a session starts with the first question', () => {
-  it('the first question starts a session', () => {
-    expect(sessionAfterQuestion(undefined, undefined, 5_000)).toBe(5_000);
-  });
-
-  it('questions close together stay in the same session', () => {
-    expect(sessionAfterQuestion(1_000, 2_000, 2_000 + SESSION_GAP_MS)).toBe(1_000);
-  });
-
-  it('a question after a long gap starts a new one', () => {
-    expect(sessionAfterQuestion(1_000, 2_000, 2_000 + SESSION_GAP_MS + 1)).toBe(2_000 + SESSION_GAP_MS + 1);
   });
 });
 
