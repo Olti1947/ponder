@@ -5,8 +5,31 @@
       "name": "Run Ponder",
       "type": "extensionHost",
       "request": "launch",
-      "args": ["--extensionDevelopmentPath=${workspaceFolder}"],
-      "outFiles": ["${workspaceFolder}/dist/**/*.js"],
+      // TEMPORARY, remove once everyone runs VS Code 1.152+: under F5, 1.151 hangs every worker thread
+      // without this, so Copilot and HTTPS calls never answer (microsoft/vscode#353766).
+      "autoAttachChildProcesses": true,
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/dist/**/*.js"
+      ],
+      "preLaunchTask": "npm: build"
+    },
+    {
+      "name": "Run Ponder (other extensions off)",
+      "type": "extensionHost",
+      "request": "launch",
+      // TEMPORARY, remove once everyone runs VS Code 1.152+: under F5, 1.151 hangs every worker thread
+      // without this, so Copilot and HTTPS calls never answer (microsoft/vscode#353766).
+      "autoAttachChildProcesses": true,
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--disable-extensions"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/dist/**/*.js"
+      ],
       "preLaunchTask": "npm: build"
     }
   ]

@@ -500,6 +500,7 @@ export class ChangeTracker implements vscode.Disposable {
    * may be sent; `retry` is asked again next time.
    */
   private async gitCheck(watch: FileWatch): Promise<GitIgnoreStatus> {
+    if (watch.gitIgnored === undefined) this.log.debug(`checking .gitignore for ${vscode.workspace.asRelativePath(watch.doc.uri)}`);
     const status = watch.gitIgnored ?? (await gitIgnoreStatus(watch.doc.uri));
     if (status !== 'retry') watch.gitIgnored = status;
     const detail: Record<GitIgnoreStatus, string | undefined> = {
