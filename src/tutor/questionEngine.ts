@@ -53,10 +53,13 @@ export interface AskedQuestion {
 export type EvaluateOutcome = { evaluation: Evaluation } | { failed: string };
 export type SummarizeOutcome = { text: string } | { failed: string };
 
-/** Preparing the model: Copilot's model list and the keychain, 10 s each at most, plus room. */
-const LOOKUP_TIMEOUT_MS = 25_000;
-/** A provider's own timeout is 30 s, and an SDK may retry once: past this, Ponder ends the call. */
+/** Preparing the model: Copilot's model list (35 s at most; a second look is quick once it has loaded) or the keychain (10 s), plus room. */
+const LOOKUP_TIMEOUT_MS = 50_000;
+/** A provider's own timeout is 30 s (Copilot: 60 s, retry included), and an SDK may retry once: past this, Ponder ends the call. */
 const PROVIDER_DEADLINE_MS = 75_000;
+
+/** "4.3 s" since `started`, for the log. */
+const seconds = (started: number) => `${((Date.now() - started) / 1000).toFixed(1)} s`;
 
 /** Questions shown to the model so it doesn't repeat them (SPEC §6). */
 const RECENT_QUESTIONS = 5;
@@ -124,7 +127,7 @@ export class QuestionEngine {
     const started = Date.now();
     try {
       const reply = await withDeadline(call, PROVIDER_DEADLINE_MS);
-      this.log.debug(`reply from ${provider.id} after ${((Date.now() - started) / 1000).toFixed(1)} s`);
+      this.log.debug(`reply from ${provider.id} after ${seconds(started)}`);
       return reply;
     } catch (err) {
       if (err instanceof TimedOut) throw new ProviderFailure('timeout', `${provider.id} didn't answer within ${err.ms / 1000} s`);
@@ -133,11 +136,12 @@ export class QuestionEngine {
   }
 
   /** Logs a failed call; problems the learner can fix, or that keep happening, reach the status bar. */
-  private fail(provider: ProviderId, f: ProviderFailure): AnalyzeOutcome {
+  private fail(llm: LLMProvider, f: ProviderFailure, started?: number): AnalyzeOutcome {
+    const provider: ProviderId = llm.id;
     this.failures++;
-    this.log.warn(`${provider} call failed (${f.kind}): ${f.message}`);
-    // A Copilot call that never answers is most often waiting for the consent prompt: say so at
-    // once, since the fix (allowing it) is the learner's.
+    this.log.warn(`${provider} · ${llm.model} call failed (${f.kind}${started === undefined ? '' : `, ${seconds(started)}`}): ${f.message}`);
+    // A Copilot call that never answers may be waiting for the consent prompt, or Copilot is slow:
+    // say so at once, since the learner can allow it or try again.
     const copilotSilent = f.kind === 'timeout' && provider === 'copilot';
     if (f.kind === 'auth' || f.kind === 'quota' || f.kind === 'model' || f.kind === 'endpoint' || copilotSilent) {
       this.onProblem({ provider, kind: f.kind, message: f.message });
@@ -193,16 +197,16 @@ export class QuestionEngine {
         this.log.debug(`${provider.id} call cancelled`);
         return 'failed';
       }
-      return this.fail(provider.id, f);
+      return this.fail(provider, f, started);
     }
     // A reply that isn't the JSON Ponder asked for: the model isn't working for Ponder, so it
     // counts as a failure, and the change stays pending.
     if (!analysis.ask && analysis.malformed) {
-      return this.fail(provider.id, new ProviderFailure('other', `the model's reply wasn't usable: ${analysis.reason}`));
+      return this.fail(provider, new ProviderFailure('other', `the model's reply wasn't usable: ${analysis.reason}`));
     }
     this.failures = 0;
     this.onProblem(undefined);
-    const took = `${((Date.now() - started) / 1000).toFixed(1)} s`;
+    const took = `${provider.id} · ${provider.model}, ${seconds(started)}`;
 
     if (!analysis.ask) {
       this.log.info(`model declined ${name} (${took})${analysis.reason ? `: reply discarded, ${analysis.reason}` : ''}`);
@@ -252,17 +256,17 @@ export class QuestionEngine {
       raw = await this.bounded(provider, provider.evaluate(prompt, signal, allowFullSolutions));
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
-      if (f.kind !== 'cancelled') this.fail(provider.id, f);
+      if (f.kind !== 'cancelled') this.fail(provider, f, started);
       return { failed: `Couldn't check your answer (${f.message}). Send it again to retry.` };
     }
     const reply = parseEvaluation(raw);
     if (!reply.ok) {
-      this.fail(provider.id, new ProviderFailure('other', `the model's reply wasn't usable: ${reply.reason}`));
+      this.fail(provider, new ProviderFailure('other', `the model's reply wasn't usable: ${reply.reason}`));
       return { failed: "Couldn't check your answer: the model's reply wasn't usable. Send it again to retry." };
     }
     this.failures = 0;
     this.onProblem(undefined);
-    this.log.info(`answer checked: ${reply.evaluation.correct} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+    this.log.info(`answer checked: ${reply.evaluation.correct} (${provider.id} · ${provider.model}, ${seconds(started)})`);
     return { evaluation: reply.evaluation };
   }
 
@@ -280,12 +284,13 @@ export class QuestionEngine {
     const { provider } = lookup;
     this.log.debug(`writing a summary (${prompt.length} chars) with ${provider.id} · ${provider.model}`);
     let raw: string;
+    const started = Date.now();
     try {
       raw = await this.bounded(provider, provider.summarize(prompt, signal));
     } catch (err) {
       const f = err instanceof ProviderFailure ? err : new ProviderFailure('other', String(err));
       if (f.kind === 'cancelled') return { failed: couldnt };
-      this.fail(provider.id, f);
+      this.fail(provider, f, started);
       return { failed: `${couldnt} (${f.message})` };
     }
     const reply = parseSummary(raw, facts);
