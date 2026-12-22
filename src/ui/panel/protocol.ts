@@ -1,6 +1,8 @@
 // What the extension and the side panel say to each other, and what the panel shows.
 // Pure: shared by the extension (Node) and the panel (browser); no `vscode`, no React.
 
+import type { SessionSummary } from '../../tutor/sessionSummary';
+
 /** One message in the panel's conversation (design/mockups.html `.msg.ai/.me/.hint/.ok`). */
 export interface PanelMessage {
   kind: 'ai' | 'me' | 'hint' | 'ok' | 'partly' | 'review';
@@ -36,6 +38,13 @@ export interface PanelState {
   confirmingClose?: boolean;
   /** The exchange is over: the panel ends with Back to the code. `review`: out of answers. */
   ended?: 'correct' | 'review';
+  /**
+   * The learner opened the session summary: it shows instead of the conversation, which stays as
+   * it is underneath. `empty`: no question of this session has ended yet.
+   */
+  summary?: SessionSummary | 'empty';
+  /** A question of this session has ended: the panel links to the summary. */
+  canSummarize?: boolean;
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -55,6 +64,9 @@ export type FromPanel =
   | { type: 'askAnother' }
   | { type: 'mute' }
   | { type: 'showProgress' }
+  | { type: 'showSummary' }
+  | { type: 'closeSummary' }
+  | { type: 'exportSummary' }
   | { type: 'answer'; text: string };
 
 /** Longest answer the panel may send. */
@@ -81,6 +93,9 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'askAnother':
     case 'mute':
     case 'showProgress':
+    case 'showSummary':
+    case 'closeSummary':
+    case 'exportSummary':
       return { type: m.type };
     case 'openLink':
       // The extension opens it only if it is one of the links it sent.
@@ -93,18 +108,6 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     default:
       return undefined;
   }
-}
-
-/** A session ends after this long without a question; the next question starts a new one. */
-export const SESSION_GAP_MS = 60 * 60_000;
-
-/**
- * When the current session started, after a question arrives at `now`: the first question
- * starts a session, and so does one after more than `SESSION_GAP_MS` without questions.
- */
-export function sessionAfterQuestion(startedAt: number | undefined, lastQuestionAt: number | undefined, now: number): number {
-  if (startedAt === undefined || lastQuestionAt === undefined || now - lastQuestionAt > SESSION_GAP_MS) return now;
-  return startedAt;
 }
 
 /** The header's session length: "just started", "14 min", "1 h 5 min"; empty before the first question. */

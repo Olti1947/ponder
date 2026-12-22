@@ -27,8 +27,8 @@ const HALF_LIFE_WEEKS = 4;
 const TREND_WEEKS = 8;
 /** A trend needs the later half to score this much higher (or lower) than the earlier. */
 const TREND_DELTA = 0.15;
-const SOLID_FROM = 0.75;
-const GETTING_THERE_FROM = 0.4;
+export const SOLID_FROM = 0.75;
+export const GETTING_THERE_FROM = 0.4;
 
 export interface Level {
   level: LevelName;

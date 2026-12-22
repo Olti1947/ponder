@@ -1,7 +1,8 @@
 // The side panel (design/mockups.html `.panel`). Rendered in VS Code's webview and, with mock
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
-import { KeyboardEvent, useLayoutEffect, useRef, useState } from 'react';
+import { KeyboardEvent, RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { SessionSummaryView } from './SessionSummaryView';
 import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
 
 interface Props {
@@ -16,7 +17,7 @@ export function Panel({ state, now, send }: Props) {
   useLayoutEffect(() => {
     const el = thread.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [state.messages.length, state.checking, state.dispute]);
+  }, [state.messages.length, state.checking, state.dispute, state.summary === undefined]);
   return (
     <div className="ponder">
       <header className="ph">
@@ -24,6 +25,19 @@ export function Panel({ state, now, send }: Props) {
         <span>{sessionLabel(state.sessionStartedAt, now)}</span>
       </header>
 
+      {state.summary ? (
+        <SessionSummaryView summary={state.summary} hasQuestion={state.hasQuestion} send={send} />
+      ) : (
+        <Conversation state={state} thread={thread} send={send} />
+      )}
+    </div>
+  );
+}
+
+/** The current question and its exchange, or what to do when there is none. */
+function Conversation({ state, thread, send }: { state: PanelState; thread: RefObject<HTMLDivElement | null>; send: (msg: FromPanel) => void }) {
+  return (
+    <>
       {state.messages.length > 0 ? (
         <div className="thread" ref={thread} role="log" aria-live="polite" aria-label="Ponder's question">
           {state.messages.map((m, i) => (
@@ -38,7 +52,7 @@ export function Panel({ state, now, send }: Props) {
           {state.dispute === 'marked' && <p className="note">Noted: you disagree with this assessment.</p>}
         </div>
       ) : (
-        <Empty status={state.status} send={send} />
+        <Empty status={state.status} canSummarize={state.canSummarize === true} send={send} />
       )}
 
       {state.ended && (
@@ -56,6 +70,7 @@ export function Panel({ state, now, send }: Props) {
               Ask me another
             </button>
           </div>
+          {state.canSummarize && <SummaryLink send={send} />}
         </div>
       )}
 
@@ -106,7 +121,15 @@ export function Panel({ state, now, send }: Props) {
       )}
 
       {state.canAnswer && <AnswerBox send={send} checking={state.checking} />}
-    </div>
+    </>
+  );
+}
+
+function SummaryLink({ send }: { send: (msg: FromPanel) => void }) {
+  return (
+    <button type="button" className="link" onClick={() => send({ type: 'showSummary' })}>
+      Summarize this session
+    </button>
   );
 }
 
@@ -147,7 +170,7 @@ function InlineCode({ text }: { text: string }) {
 }
 
 /** No question waiting: advice that fits what Ponder can do right now. */
-function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) => void }) {
+function Empty({ status, canSummarize, send }: { status: PanelStatus; canSummarize: boolean; send: (msg: FromPanel) => void }) {
   if (status.kind === 'off') {
     return (
       <div className="empty">
@@ -184,6 +207,7 @@ function Empty({ status, send }: { status: PanelStatus; send: (msg: FromPanel) =
       <button type="button" className="link" onClick={() => send({ type: 'showProgress' })}>
         See your progress
       </button>
+      {canSummarize && <SummaryLink send={send} />}
     </div>
   );
 }

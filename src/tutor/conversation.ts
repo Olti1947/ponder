@@ -10,6 +10,7 @@ import { QuestionEngine } from './questionEngine';
 import { buildRecord, ResultRecord, Trigger } from './resultRecord';
 import { ResultStore } from './resultStore';
 import { reviewTurn } from './reviewLinks';
+import { Session, sessionForQuestion } from './sessionSummary';
 
 interface Active {
   question: Question;
@@ -25,6 +26,10 @@ interface Active {
   waiting: boolean;
   /** Its result is recorded (or it has none): nothing more is written, except "I disagree". */
   finished: boolean;
+  /** The session it was asked in: its result goes there, even if a new session has started since. */
+  session: Session;
+  /** Where its result is in `session.results`. */
+  sessionIndex?: number;
   /** The stored record, once written; each change (dispute, fixed afterwards) chains on it. */
   recorded?: Promise<ResultRecord | undefined>;
 }
@@ -48,6 +53,7 @@ const FIX_WINDOW_MS = 30 * 60_000;
  */
 export class Conversation implements vscode.Disposable {
   private active?: Active;
+  private currentSession?: Session;
   private watch?: Watch;
   private readonly abort = new AbortController();
   private readonly changed = new vscode.EventEmitter<void>();
@@ -70,6 +76,22 @@ export class Conversation implements vscode.Disposable {
         if (this.watch?.uri === doc.uri.toString()) this.watch = undefined;
       }),
     ];
+  }
+
+  /** The current session (SPEC §8), for the panel's header and the summary; none before the first question. */
+  get session(): Readonly<Session> | undefined {
+    return this.currentSession;
+  }
+
+  /** Reset profile: the session's results go too. */
+  forgetSession(): void {
+    // A new object: a question still open belongs to the old one, and its result with it.
+    if (this.currentSession) this.currentSession = { ...this.currentSession, results: [] };
+    if (this.active) {
+      if (this.active.finished) this.active.sessionIndex = undefined;
+      else if (this.currentSession) this.active.session = this.currentSession;
+    }
+    this.changed.fire();
   }
 
   /** What the side panel shows. */
@@ -115,7 +137,9 @@ export class Conversation implements vscode.Disposable {
 
   private start(q: CurrentQuestion): Active {
     const language = vscode.workspace.textDocuments.find((d) => d.uri.toString() === q.uri.toString())?.languageId ?? 'unknown';
+    this.currentSession = sessionForQuestion(this.currentSession, Date.now());
     return {
+      session: this.currentSession,
       question: q.question,
       uri: q.uri,
       pasted: q.pasted,
@@ -201,6 +225,10 @@ export class Conversation implements vscode.Disposable {
   }
 
   private patch(a: Active, patch: Partial<Pick<ResultRecord, 'disputed' | 'fixedAfter'>>): void {
+    if (a.sessionIndex !== undefined) {
+      a.session.results[a.sessionIndex] = { ...a.session.results[a.sessionIndex], ...patch };
+      this.changed.fire();
+    }
     a.recorded = a.recorded?.then((r) => (r ? this.store.update(r, patch) : undefined));
   }
 
@@ -254,7 +282,10 @@ export class Conversation implements vscode.Disposable {
             until: Date.now() + FIX_WINDOW_MS,
           }
         : undefined;
-    a.recorded = this.store.add(fixed ? { ...record, fixedAfter: true } : record).then(
+    const stored = fixed ? { ...record, fixedAfter: true } : record;
+    a.sessionIndex = a.session.results.push(stored) - 1;
+    a.session.lastActivityAt = Date.now();
+    a.recorded = this.store.add(stored).then(
       (r) => r,
       (err) => {
         this.log.warn(`couldn't store a result: ${String(err)}`);

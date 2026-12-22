@@ -1,8 +1,8 @@
 import * as vscode from 'vscode';
 import { Conversation } from '../tutor/conversation';
 import { panelState } from '../tutor/panelState';
-import { PanelStatus, parseFromPanel, sessionAfterQuestion, ToPanel } from './panel/protocol';
-import { Question } from '../llm/prompts';
+import { sessionMarkdown, SessionSummary, summarizeSession } from '../tutor/sessionSummary';
+import { PanelStatus, parseFromPanel, ToPanel } from './panel/protocol';
 import { QuestionPresenter } from './questionPresenter';
 
 /**
@@ -28,10 +28,8 @@ const REOPEN_COMMAND: Record<PanelLocation, string> = {
 export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'ponder.panel';
   private view?: vscode.WebviewView;
-  /** The session starts with the first question, and again after an hour without one. */
-  private sessionStartedAt?: number;
-  private lastQuestionAt?: number;
-  private lastQuestion?: Question;
+  /** The learner opened the session summary; it stays, up to date, until they go back. */
+  private showingSummary = false;
   private status: PanelStatus = { kind: 'ready' };
   /** × was clicked while a question waits: where to close once the learner agrees to dismiss it. */
   private closing?: PanelLocation;
@@ -81,7 +79,29 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       return;
     }
     this.closing = where;
+    // The confirmation is about the question, so show the question.
+    this.showingSummary = false;
     this.update();
+  }
+
+  /** `Ponder: Summarize session`: the summary in the panel, beside the code. A waiting question stays. */
+  async showSummary(): Promise<void> {
+    this.closing = undefined;
+    this.showingSummary = true;
+    this.update();
+    await this.open();
+  }
+
+  private get summary(): SessionSummary | undefined {
+    return summarizeSession(this.conversation.session, Date.now());
+  }
+
+  /** Opens the summary as a new, unsaved Markdown file: the learner reads it, then saves it or not. */
+  private async exportSummary(): Promise<void> {
+    const summary = this.summary;
+    if (!summary) return;
+    const doc = await vscode.workspace.openTextDocument({ language: 'markdown', content: sessionMarkdown(summary, Date.now()) });
+    await vscode.window.showTextDocument(doc, { preview: false });
   }
 
   /** The exchange is over: back to the question's code, with the panel out of the way. */
@@ -154,13 +174,6 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   private questionChanged(): void {
     // The question went away by itself: nothing left to confirm.
     if (!this.presenter.waiting) this.closing = undefined;
-    const question = this.presenter.current?.question;
-    if (question && question !== this.lastQuestion) {
-      const now = Date.now();
-      this.sessionStartedAt = sessionAfterQuestion(this.sessionStartedAt, this.lastQuestionAt, now);
-      this.lastQuestionAt = now;
-    }
-    this.lastQuestion = question;
     this.update();
   }
 
@@ -178,6 +191,10 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
         void this.presenter.revealCode();
       } else if (msg.type === 'dismiss') this.presenter.dismiss();
       else if (msg.type === 'showProgress') void vscode.commands.executeCommand('ponder.showProgress');
+      else if (msg.type === 'showSummary' || msg.type === 'closeSummary') {
+        this.showingSummary = msg.type === 'showSummary';
+        this.update();
+      } else if (msg.type === 'exportSummary') void this.exportSummary();
       else if (msg.type === 'mute') void vscode.commands.executeCommand('ponder.muteCategory');
       else if (msg.type === 'turnOn') void vscode.commands.executeCommand('ponder.toggle');
       else if (msg.type === 'setUp') void vscode.commands.executeCommand('ponder.switchProvider');
@@ -188,7 +205,8 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       else if (msg.type === 'askAnother') void this.askAnother();
       else if (msg.type === 'openLink') {
         // Only links Ponder built itself (https, fixed documentation sites), never one from elsewhere.
-        if (this.conversation.isOwnLink(msg.url)) void vscode.env.openExternal(vscode.Uri.parse(msg.url, true));
+        const inSummary = this.summary?.review.some((r) => r.links.some((l) => l.url === msg.url)) ?? false;
+        if (inSummary || this.conversation.isOwnLink(msg.url)) void vscode.env.openExternal(vscode.Uri.parse(msg.url, true));
       } else if (msg.type === 'cancelClose') {
         this.closing = undefined;
         this.update();
@@ -210,6 +228,15 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
    * Focus goes back to the editor the learner was in, so their typing isn't interrupted.
    */
   async show(): Promise<void> {
+    // They came for the question.
+    if (this.showingSummary) {
+      this.showingSummary = false;
+      this.update();
+    }
+    await this.open();
+  }
+
+  private async open(): Promise<void> {
     const editor = vscode.window.activeTextEditor;
     if (this.view) this.view.show(true);
     else await vscode.commands.executeCommand(`${PanelView.viewId}.focus`);
@@ -218,9 +245,15 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
 
   private update(): void {
     if (!this.view) return;
+    const summary = this.summary;
     void this.view.webview.postMessage({
       type: 'state',
-      state: { ...panelState(this.conversation.view, this.sessionStartedAt, this.status), ...(this.closing ? { confirmingClose: true } : {}) },
+      state: {
+        ...panelState(this.conversation.view, this.conversation.session?.startedAt, this.status),
+        ...(this.closing ? { confirmingClose: true } : {}),
+        ...(summary ? { canSummarize: true } : {}),
+        ...(this.showingSummary ? { summary: summary ?? 'empty' } : {}),
+      },
     } satisfies ToPanel);
     this.view.badge = this.presenter.waiting ? { value: 1, tooltip: '1 question' } : undefined;
   }
