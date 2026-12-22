@@ -26,6 +26,7 @@ import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine'
 import { ResultStore } from './tutor/resultStore';
 import { learnerSummary } from './tutor/learnerProfile';
 import { GoalStore } from './tutor/goalStore';
+import { RatingStore } from './tutor/ratingStore';
 import { dueConcepts } from './tutor/repetition';
 import { SelfLevelStore } from './tutor/selfLevelStore';
 import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
@@ -182,6 +183,7 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const results = new ResultStore(context.globalState, log);
   const goals = new GoalStore(context.workspaceState, log);
+  const ratings = new RatingStore(context.globalState, log);
   const selfLevel = new SelfLevelStore(context.globalState, log);
   // Questions fit the learner: their level and weak and solid topics, as labels (SPEC §6).
   const engine = new QuestionEngine(
@@ -200,7 +202,7 @@ export function activate(context: vscode.ExtensionContext): void {
     conversation?.dismissed();
   });
   const shown = presenter;
-  conversation = new Conversation(log, shown, engine, results, (why) => tracker.recordEngagement(why));
+  conversation = new Conversation(log, shown, engine, results, ratings, (why) => tracker.recordEngagement(why));
   const talk = conversation;
   tracker.isAnswering = () => talk.answering;
   // Automatic questions wait while the learner answers; once they're done, pending changes count again.
@@ -279,21 +281,28 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand('ponder.setSessionGoal', () => goals.prompt()),
     vscode.commands.registerCommand('ponder.setLevel', () => selfLevel.pick()),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
-      // The profile: the results and the level the learner gave.
+      // The profile: the results, the ratings and the level the learner gave.
       const n = results.all().length;
+      const rated = ratings.all().length;
       const level = selfLevel.get();
-      if (n === 0 && !level) {
+      if (n === 0 && rated === 0 && !level) {
         vscode.window.showInformationMessage('Ponder: there is no profile to delete.');
         return;
       }
-      const what = [n > 0 ? (n === 1 ? 'your result' : `your ${n} results`) : '', level ? 'the level you gave' : ''].filter(Boolean).join(' and ');
+      const parts = [
+        n > 0 ? (n === 1 ? 'your result' : `your ${n} results`) : '',
+        rated > 0 ? (rated === 1 ? 'your rating' : `your ${rated} ratings`) : '',
+        level ? 'the level you gave' : '',
+      ].filter(Boolean);
+      const what = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
       const choice = await vscode.window.showWarningMessage(
         `Delete ${what}?`,
-        { modal: true, detail: 'Ponder keeps only how each question went (concept, result, hints) and your level, on this computer. This can’t be undone.' },
+        { modal: true, detail: 'Ponder keeps only how each question went (concept, result, hints), your 👍 / 👎 ratings and your level, on this computer. This can’t be undone.' },
         'Delete',
       );
       if (choice !== 'Delete') return;
       await results.reset();
+      await ratings.reset();
       conversation.forgetSession();
       await selfLevel.set(undefined);
       vscode.window.showInformationMessage('Ponder: your profile is deleted.');

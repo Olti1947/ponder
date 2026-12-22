@@ -26,6 +26,7 @@ interface Shown {
   spanText: string[];
   pasted: boolean;
   trigger: Trigger;
+  by: AskedQuestion['by'];
 }
 
 /** The waiting question and where its lines are now. */
@@ -38,6 +39,8 @@ export interface CurrentQuestion {
   line: number;
   pasted: boolean;
   trigger: Trigger;
+  /** Who asked it, for its rating. */
+  by: AskedQuestion['by'];
   /** Those lines' text when the question was asked. */
   spanText: readonly string[];
 }
@@ -162,17 +165,18 @@ export class QuestionPresenter implements vscode.Disposable {
         line: s.span.start + 1,
         pasted: s.pasted,
         trigger: s.trigger,
+        by: s.by,
         spanText: s.spanText,
       }
     );
   }
 
-  private show({ question, doc, text, pasted, trigger }: AskedQuestion): void {
+  private show({ question, doc, text, pasted, trigger, by }: AskedQuestion): void {
     const span = { start: question.anchor.startLine - 1, end: question.anchor.endLine - 1 };
     // One question at a time: a new one replaces the old.
     clearTimeout(this.closing?.timer);
     this.closing = undefined;
-    this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1), pasted, trigger };
+    this.shown = { question, uri: doc.uri, span, spanText: text.split('\n').slice(span.start, span.end + 1), pasted, trigger, by };
     this.paint();
     this.lensesChanged.fire();
     this.waitingChanged.fire();

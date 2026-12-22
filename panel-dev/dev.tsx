@@ -11,6 +11,8 @@ const started = Date.now() - 14 * 60_000;
 /** The mockups' conversation, finished: the question has left the editor, the thread stays. */
 const conversation: PanelState = {
   canSummarize: true,
+  canRate: true,
+  rating: 'up',
   goal: 'Handle empty input in my stats functions',
   sessionStartedAt: started,
   status: { kind: 'ready' },
@@ -39,7 +41,7 @@ const conversation: PanelState = {
 };
 
 /** A new question: Show in code, Hint, Not now, Stop asking and the answer box. */
-const questionOnly: PanelState = { ...conversation, hasQuestion: true, stopAsking: 'Stop asking about edge cases', canAnswer: true, hintsLeft: 3, dispute: undefined, ended: undefined, messages: conversation.messages.slice(0, 1) };
+const questionOnly: PanelState = { ...conversation, canRate: true, rating: undefined, hasQuestion: true, stopAsking: 'Stop asking about edge cases', canAnswer: true, hintsLeft: 3, dispute: undefined, ended: undefined, messages: conversation.messages.slice(0, 1) };
 /** An answer is being checked. */
 const checking: PanelState = { ...questionOnly, checking: true, messages: conversation.messages.slice(0, 2) };
 /** Partly right, with a follow-up and a hint; still open. */
@@ -112,6 +114,7 @@ const summary: PanelState = {
     questions: 7,
     right: 5,
     neededHints: 2,
+    rated: { useful: 6, of: 7 },
     disputed: 0,
     concepts: [
       { concept: 'Reference vs value equality', rating: 'review' },

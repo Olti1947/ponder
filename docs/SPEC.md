@@ -172,7 +172,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
   - **Session:** starts with the first question, and again after an hour without one. Its results are kept in memory only (the stored records have a week, no time), so reloading VS Code starts a new session. Reset profile empties it.
   - The session goal, if set, shows at the top of the panel and goes in the Markdown.
   - **Export as Markdown** opens the same summary as a new, unsaved Markdown file. Like the records, it never holds the code, the answers or the question text, nor `detail`; concepts are escaped, so they can't become markup.
-- `Ponder: Reset profile` deletes results and profile (after a confirmation).
+- `Ponder: Reset profile` deletes results, 👍/👎 ratings and the level they gave (after a confirmation).
 - **Storage (built in step 5):** `globalState` key `ponder.results`, as `{ "v": 1, "results": [...] }`, at most 5,000 records (oldest go first). Not synced. Records that don't parse are dropped; an unknown `v` reads as empty, never misread.
 - **The log holds no more than the result store** (Ponder: Show log is a file on disk that people paste into bug reports): a question is logged by file, lines, type, severity and timing, never its text or hints; a result by type, area, result, counts and flags (`describeRecord`), never `concept` or `detail`. Prompts are logged by size and line range only; answers and feedback never.
 
@@ -306,7 +306,7 @@ Flow: `changeTracker` → `triggerPolicy` (should we even call?) → `contextBui
 ## 15. Success criteria
 
 - In a 30-minute session, a user gets roughly 3–8 questions at medium frequency — not more.
-- ≥ 70% of questions are rated useful (add 👍/👎 on each question and log locally).
+- ≥ 70% of questions are rated useful. **Built (`src/tutor/rating.ts`):** "Useful question? 👍 👎" under Ponder's question in the side panel, optional, while the question is in the panel; the other thumb changes it, the same one takes it back. Stored apart from the result records (a rating is about Ponder's question, not the learner's understanding) in `globalState` key `ponder.ratings`, as `{ "v": 1, "ratings": [...] }`, at most 5,000, not synced: 👍/👎, question type, provider, model and ISO week only, never the question, code or concept. The log names the rating, type, provider and model. The session summary shows "Rated useful: 7 of 9 (78%)" once a question is rated, in the panel and the Markdown. Reset profile deletes them.
 - The model never outputs a full code fix unless `allowFullSolutions` is on.
 - No noticeable editor lag (all analysis async; no blocking the UI thread).
 

@@ -47,6 +47,10 @@ export interface PanelState {
   canSummarize?: boolean;
   /** Their goal for the session; none: the panel invites them to set one. */
   goal?: string;
+  /** A question is in the panel: it can be rated 👍 / 👎. */
+  canRate?: boolean;
+  /** Their rating of it, if any. */
+  rating?: 'up' | 'down';
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -70,6 +74,7 @@ export type FromPanel =
   | { type: 'closeSummary' }
   | { type: 'exportSummary' }
   | { type: 'setGoal'; goal: string }
+  | { type: 'rate'; value: 'up' | 'down' }
   | { type: 'answer'; text: string };
 
 /** Longest goal message the extension reads; the goal itself is cut to `MAX_GOAL_CHARS`. */
@@ -103,6 +108,8 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'closeSummary':
     case 'exportSummary':
       return { type: m.type };
+    case 'rate':
+      return m.value === 'up' || m.value === 'down' ? { type: 'rate', value: m.value } : undefined;
     case 'setGoal':
       // Empty clears it; the extension tidies and shortens it (`normalizeGoal`).
       return typeof m.goal === 'string' && m.goal.length <= MAX_GOAL_MESSAGE ? { type: 'setGoal', goal: m.goal } : undefined;

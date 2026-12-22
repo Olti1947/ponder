@@ -7,6 +7,7 @@ import { CATEGORY_TOPIC } from './categories';
 import { GETTING_THERE_FROM, scoreOf, SOLID_FROM } from './levels';
 import { sameConcept } from './repeats';
 import { ResultRecord } from './resultRecord';
+import { RatingValue, usefulLabel } from './rating';
 import { ReviewLink, reviewLinks } from './reviewLinks';
 
 /** A session ends after this long without a question; the next question starts a new one. */
@@ -20,12 +21,14 @@ export interface Session {
   lastActivityAt: number;
   /** How each finished question went, oldest first. */
   results: ResultRecord[];
+  /** One slot per question asked: 👍, 👎, or empty (not rated, or taken back). */
+  ratings: { value?: RatingValue }[];
 }
 
 /** The session a question arriving at `now` belongs to: the current one, or a new one after a gap. */
 export function sessionForQuestion(current: Session | undefined, now: number): Session {
   if (!current || now - current.lastQuestionAt > SESSION_GAP_MS) {
-    return { startedAt: now, lastQuestionAt: now, lastActivityAt: now, results: [] };
+    return { startedAt: now, lastQuestionAt: now, lastActivityAt: now, results: [], ratings: [] };
   }
   current.lastQuestionAt = now;
   current.lastActivityAt = now;
@@ -69,6 +72,8 @@ export interface SessionSummary {
   questions: number;
   right: number;
   neededHints: number;
+  /** 👍 out of the rated questions; none rated: absent. */
+  rated?: { useful: number; of: number };
   /** Results left out of the two counts above because the learner disagreed. */
   disputed: number;
   concepts: SummaryConcept[];
@@ -156,6 +161,7 @@ function shortLinks(concept: string, languageId: string): ReviewLink[] {
 export function summarizeSession(session: Session | undefined, now: number, goal?: string): SessionSummary | undefined {
   if (!session || session.results.length === 0) return undefined;
   const { results, startedAt, lastActivityAt } = session;
+  const rated = session.ratings.filter((r) => r.value !== undefined);
   const groups = byConcept(results);
   const scored = results.filter((r) => scoreOf(r) !== undefined);
   const day = dateLabel(new Date(startedAt));
@@ -169,6 +175,7 @@ export function summarizeSession(session: Session | undefined, now: number, goal
     questions: results.length,
     right: scored.filter((r) => r.result === 'yes').length,
     neededHints: scored.filter((r) => r.hints > 0).length,
+    ...(rated.length > 0 ? { rated: { useful: rated.filter((r) => r.value === 'up').length, of: rated.length } } : {}),
     disputed: results.filter(isDisputed).length,
     concepts: groups.map((g) => ({ concept: g.concept, rating: ratingOf(g.records) })),
     review: groups
@@ -199,6 +206,7 @@ export function sessionMarkdown(s: SessionSummary, now: number): string {
     `- Questions: ${s.questions}`,
     `- Answered right: ${s.right}`,
     `- Needed hints: ${s.neededHints}`,
+    ...(s.rated ? [`- Rated useful: ${usefulLabel(s.rated.useful, s.rated.of)}`] : []),
     ...(s.disputed > 0 ? ['', disputedNote(s.disputed)] : []),
     '',
     '## Concepts',

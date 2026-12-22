@@ -2,6 +2,7 @@
 // it (`sessionSummary.ts`); this only shows it. React escapes the concepts, which are model text.
 
 import { ConceptRating, disputedNote, NOTHING_TO_REVIEW, RATING_LABEL, SessionSummary } from '../../tutor/sessionSummary';
+import { usefulLabel } from '../../tutor/rating';
 import type { FromPanel } from './protocol';
 
 interface Props {
@@ -55,6 +56,7 @@ function Summary({ s, send }: { s: SessionSummary; send: (msg: FromPanel) => voi
         <Tile kind="right" n={s.right} label="answered right" />
         <Tile kind="hints" n={s.neededHints} label="needed hints" />
       </div>
+      {s.rated && <p className="note">Rated useful: {usefulLabel(s.rated.useful, s.rated.of)}</p>}
       {s.disputed > 0 && <p className="note">{disputedNote(s.disputed)}</p>}
 
       <h2>Concepts</h2>

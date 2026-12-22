@@ -13,6 +13,8 @@ export interface PanelConversation {
   exchange: Exchange;
   /** Still waiting in the editor. A finished exchange stays in the panel after its marker goes. */
   waiting: boolean;
+  /** Their 👍 / 👎 on it, if any. */
+  rating?: 'up' | 'down';
 }
 
 const VERDICT_LABEL = { yes: '✓ Correct', partly: 'Partly right', no: 'Not quite' } as const;
@@ -40,7 +42,7 @@ function message(turn: Turn): PanelMessage {
  * ("Edge case · line 5"), then the exchange; or an empty conversation when there is no question.
  */
 export function panelState(conv: PanelConversation | undefined, sessionStartedAt: number | undefined, status: PanelStatus = { kind: 'ready' }): PanelState {
-  if (!conv) return { sessionStartedAt, status, messages: [], hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0 };
+  if (!conv) return { sessionStartedAt, status, messages: [], hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, canRate: false };
   const { question, line, exchange, waiting } = conv;
   const open = waiting && !exchange.done;
   return {
@@ -52,6 +54,8 @@ export function panelState(conv: PanelConversation | undefined, sessionStartedAt
     canAnswer: open,
     checking: exchange.checking,
     hintsLeft: open ? hintsRemaining(exchange) : 0,
+    canRate: true,
+    ...(conv.rating ? { rating: conv.rating } : {}),
     ...(exchange.done ? { ended: exchange.verdict === 'yes' ? ('correct' as const) : ('review' as const) } : {}),
     ...(exchange.disputed ? { dispute: 'marked' as const } : exchange.verdict && !exchange.checking ? { dispute: 'offer' as const } : {}),
   };
