@@ -10,6 +10,7 @@ import { ProviderId } from '../llm/vendors';
 import { readSettings } from '../config';
 import { allowedCategories } from './categories';
 import { LearnerSummary } from './learnerProfile';
+import { DueConcept } from './repetition';
 import { Evaluation } from './exchange';
 import { AskedBefore, isRepeat } from './repeats';
 import { Trigger } from './resultRecord';
@@ -89,6 +90,8 @@ export class QuestionEngine {
     private readonly learner: () => LearnerSummary | undefined = () => undefined,
     /** Their goal for the session, in their own words, or none. */
     private readonly goal: () => string | undefined = () => undefined,
+    /** Concepts due again (spaced repetition), most overdue first. */
+    private readonly due: () => DueConcept[] = () => [],
   ) {}
 
   /** `onStart` runs when the model call really starts (not when it's busy or there's no model). */
@@ -170,6 +173,9 @@ export class QuestionEngine {
     }
     const { provider } = lookup;
 
+    const due = this.due();
+    // How many, never which: concepts are free text.
+    if (due.length > 0) this.log.debug(`${due.length} ${due.length === 1 ? 'concept is' : 'concepts are'} due for another look`);
     const context = buildContext({
       path: name,
       languageId: req.doc.languageId,
@@ -183,6 +189,7 @@ export class QuestionEngine {
       focus: req.focus,
       learner: this.learner(),
       goal: this.goal(),
+      revisit: due.map((d) => d.concept),
     });
     // Sizes and ranges only: the code itself never goes to the log.
     this.log.debug(

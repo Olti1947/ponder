@@ -26,6 +26,7 @@ import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine'
 import { ResultStore } from './tutor/resultStore';
 import { learnerSummary } from './tutor/learnerProfile';
 import { GoalStore } from './tutor/goalStore';
+import { dueConcepts } from './tutor/repetition';
 import { SelfLevelStore } from './tutor/selfLevelStore';
 import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
 import { ProgressView } from './ui/progressView';
@@ -189,6 +190,7 @@ export function activate(context: vscode.ExtensionContext): void {
     onProblem,
     () => learnerSummary(results.all(), selfLevel.get(), new Date()),
     () => goals.get(),
+    () => dueConcepts(results.all(), new Date()),
   );
   const tracker = new ChangeTracker(log, engine);
   // Created right after the presenter; a dismissal reaches it before the question clears.
