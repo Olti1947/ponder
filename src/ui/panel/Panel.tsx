@@ -44,7 +44,10 @@ function Conversation({ state, thread, send }: { state: PanelState; thread: RefO
       {state.messages.length > 0 ? (
         <div className="thread" ref={thread} role="log" aria-live="polite" aria-label="Ponder's question">
           {state.messages.map((m, i) => (
-            <Message key={i} message={m} send={send} />
+            <div key={i} className="msg-wrap">
+              <Message message={m} send={send} />
+              {i === 0 && state.canRate && <RateLine rating={state.rating} send={send} />}
+            </div>
           ))}
           {state.checking && <div className="msg checking">Checking your answer…</div>}
           {state.dispute === 'offer' && (
@@ -125,6 +128,21 @@ function Conversation({ state, thread, send }: { state: PanelState; thread: RefO
 
       {state.canAnswer && <AnswerBox send={send} checking={state.checking} />}
     </>
+  );
+}
+
+/** 👍 / 👎 under Ponder's question: optional, and the same again takes it back. */
+function RateLine({ rating, send }: { rating?: 'up' | 'down'; send: (msg: FromPanel) => void }) {
+  return (
+    <div className="rate" role="group" aria-label="Rate this question">
+      <span>{rating ? 'Thanks for rating' : 'Useful question?'}</span>
+      <button type="button" className="thumb" aria-pressed={rating === 'up'} title={rating === 'up' ? 'Rated useful: click to take it back' : 'Useful'} onClick={() => send({ type: 'rate', value: 'up' })}>
+        👍
+      </button>
+      <button type="button" className="thumb" aria-pressed={rating === 'down'} title={rating === 'down' ? 'Rated not useful: click to take it back' : 'Not useful'} onClick={() => send({ type: 'rate', value: 'down' })}>
+        👎
+      </button>
+    </div>
   );
 }
 

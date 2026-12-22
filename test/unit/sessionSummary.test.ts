@@ -30,6 +30,7 @@ const session = (results: ResultRecord[], over: Partial<Session> = {}): Session 
   lastQuestionAt: now - MIN,
   lastActivityAt: now - MIN,
   results,
+  ratings: [],
   ...over,
 });
 const summary = (...results: ResultRecord[]) => summarizeSession(session(results), now)!;
@@ -37,7 +38,7 @@ const summary = (...results: ResultRecord[]) => summarizeSession(session(results
 describe('sessionForQuestion', () => {
   it('starts with the first question and continues with the next', () => {
     const s = sessionForQuestion(undefined, 1000);
-    expect(s).toEqual({ startedAt: 1000, lastQuestionAt: 1000, lastActivityAt: 1000, results: [] });
+    expect(s).toEqual({ startedAt: 1000, lastQuestionAt: 1000, lastActivityAt: 1000, results: [], ratings: [] });
     expect(sessionForQuestion(s, 1000 + SESSION_GAP_MS)).toBe(s);
     expect(s).toMatchObject({ startedAt: 1000, lastQuestionAt: 1000 + SESSION_GAP_MS });
   });
@@ -45,7 +46,7 @@ describe('sessionForQuestion', () => {
   it('starts a new one after more than an hour, leaving the old one as it was', () => {
     const old = sessionForQuestion(undefined, 1000);
     const later = 1001 + SESSION_GAP_MS;
-    expect(sessionForQuestion(old, later)).toEqual({ startedAt: later, lastQuestionAt: later, lastActivityAt: later, results: [] });
+    expect(sessionForQuestion(old, later)).toEqual({ startedAt: later, lastQuestionAt: later, lastActivityAt: later, results: [], ratings: [] });
     expect(old.lastQuestionAt).toBe(1000);
   });
 });
@@ -185,5 +186,19 @@ describe('the session goal', () => {
   it('is left out without one', () => {
     expect(summarizeSession(session([rec({})]), now)!.goal).toBeUndefined();
     expect(sessionMarkdown(summary(rec({})), now)).not.toContain('Goal:');
+  });
+});
+
+describe('how useful the questions were', () => {
+  it('counts the session’s ratings, ignoring ones taken back', () => {
+    const s = summarizeSession(session([rec({}), rec({}), rec({})], { ratings: [{ value: 'up' }, { value: 'down' }, {}, { value: 'up' }] }), now)!;
+    expect(s.rated).toEqual({ useful: 2, of: 3 });
+    expect(sessionMarkdown(s, now)).toContain('- Rated useful: 2 of 3 (67%)\n');
+  });
+
+  it('says nothing when no question was rated', () => {
+    const s = summarizeSession(session([rec({})], { ratings: [{}] }), now)!;
+    expect(s.rated).toBeUndefined();
+    expect(sessionMarkdown(s, now)).not.toContain('Rated useful');
   });
 });

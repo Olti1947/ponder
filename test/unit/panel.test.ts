@@ -28,6 +28,7 @@ describe('panelState', () => {
       canAnswer: true,
       checking: false,
       hintsLeft: 3,
+      canRate: true,
     });
   });
 
@@ -183,5 +184,22 @@ describe('parseFromPanel: the session goal', () => {
     expect(parseFromPanel({ type: 'setGoal' })).toBeUndefined();
     expect(parseFromPanel({ type: 'setGoal', goal: 5 })).toBeUndefined();
     expect(parseFromPanel({ type: 'setGoal', goal: 'x'.repeat(1_001) })).toBeUndefined();
+  });
+});
+
+describe('rating a question', () => {
+  it('reads 👍 and 👎 only', () => {
+    expect(parseFromPanel({ type: 'rate', value: 'up' })).toEqual({ type: 'rate', value: 'up' });
+    expect(parseFromPanel({ type: 'rate', value: 'down' })).toEqual({ type: 'rate', value: 'down' });
+    expect(parseFromPanel({ type: 'rate', value: 'meh' })).toBeUndefined();
+    expect(parseFromPanel({ type: 'rate' })).toBeUndefined();
+  });
+
+  it('the panel can rate a question it shows, and shows the rating', () => {
+    const conv = { question: q, line: 7, exchange: startExchange(q.hints), waiting: true };
+    expect(panelState(conv, 0).canRate).toBe(true);
+    expect(panelState(conv, 0).rating).toBeUndefined();
+    expect(panelState({ ...conv, rating: 'down' as const }, 0).rating).toBe('down');
+    expect(panelState(undefined, 0).canRate).toBe(false);
   });
 });

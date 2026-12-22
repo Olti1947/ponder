@@ -48,6 +48,8 @@ export interface AskedQuestion {
   /** Some of the changed lines were pasted or completed rather than typed (for the result record). */
   pasted: boolean;
   trigger: Trigger;
+  /** Who asked it, for its 👍 / 👎 rating. */
+  by: { provider: ProviderId; model: string };
 }
 
 /** A checked answer, or what to tell the learner when it couldn't be checked. */
@@ -243,7 +245,7 @@ export class QuestionEngine {
     const { anchor } = analysis;
     // Not the question or its hints: they name the learner's code, and the log is a file on disk.
     this.log.info(`question on ${name}:${anchor.startLine}–${anchor.endLine} [${analysis.category}, ${analysis.severity}] (${took})`);
-    this.asked.fire({ question: analysis, doc: req.doc, text: req.after, pasted: req.pastedLines > 0, trigger: req.trigger });
+    this.asked.fire({ question: analysis, doc: req.doc, text: req.after, pasted: req.pastedLines > 0, trigger: req.trigger, by: { provider: provider.id, model: provider.model } });
     return 'asked';
   }
 

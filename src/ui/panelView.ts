@@ -199,6 +199,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
         this.update();
       } else if (msg.type === 'exportSummary') void this.exportSummary();
       else if (msg.type === 'setGoal') void this.goals.set(msg.goal);
+      else if (msg.type === 'rate') this.conversation.rate(msg.value);
       else if (msg.type === 'mute') void vscode.commands.executeCommand('ponder.muteCategory');
       else if (msg.type === 'turnOn') void vscode.commands.executeCommand('ponder.toggle');
       else if (msg.type === 'setUp') void vscode.commands.executeCommand('ponder.switchProvider');

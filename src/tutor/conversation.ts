@@ -11,6 +11,8 @@ import { buildRecord, ResultRecord, Trigger } from './resultRecord';
 import { ResultStore } from './resultStore';
 import { reviewTurn } from './reviewLinks';
 import { Session, sessionForQuestion } from './sessionSummary';
+import { buildRating, RatingRecord, RatingValue } from './rating';
+import { RatingStore } from './ratingStore';
 
 interface Active {
   question: Question;
@@ -28,6 +30,11 @@ interface Active {
   finished: boolean;
   /** The session it was asked in: its result goes there, even if a new session has started since. */
   session: Session;
+  /** Its rating slot in `session.ratings`. */
+  ratingSlot: { value?: RatingValue };
+  /** The stored rating, once written; each change chains on it. */
+  rated?: Promise<RatingRecord | undefined>;
+  by: CurrentQuestion['by'];
   /** Where its result is in `session.results`. */
   sessionIndex?: number;
   /** The stored record, once written; each change (dispute, fixed afterwards) chains on it. */
@@ -65,6 +72,7 @@ export class Conversation implements vscode.Disposable {
     private readonly presenter: QuestionPresenter,
     private readonly engine: QuestionEngine,
     private readonly store: ResultStore,
+    private readonly ratings: RatingStore,
     /** The learner answered or took a hint: resets the dismissal streak. */
     private readonly onEngage: (why: string) => void,
   ) {
@@ -86,8 +94,12 @@ export class Conversation implements vscode.Disposable {
   /** Reset profile: the session's results go too. */
   forgetSession(): void {
     // A new object: a question still open belongs to the old one, and its result with it.
-    if (this.currentSession) this.currentSession = { ...this.currentSession, results: [] };
+    if (this.currentSession) this.currentSession = { ...this.currentSession, results: [], ratings: [] };
     if (this.active) {
+      // Its stored rating is gone too.
+      this.active.ratingSlot = {};
+      this.active.rated = undefined;
+      this.currentSession?.ratings.push(this.active.ratingSlot);
       if (this.active.finished) this.active.sessionIndex = undefined;
       else if (this.currentSession) this.active.session = this.currentSession;
     }
@@ -97,7 +109,7 @@ export class Conversation implements vscode.Disposable {
   /** What the side panel shows. */
   get view(): PanelConversation | undefined {
     const a = this.active;
-    return a && { question: a.question, line: a.line, exchange: a.exchange, waiting: a.waiting };
+    return a && { question: a.question, line: a.line, exchange: a.exchange, waiting: a.waiting, rating: a.ratingSlot.value };
   }
 
   /** Where the current (or just finished) question is: its file and first line, for Back to the code. */
@@ -138,8 +150,12 @@ export class Conversation implements vscode.Disposable {
   private start(q: CurrentQuestion): Active {
     const language = vscode.workspace.textDocuments.find((d) => d.uri.toString() === q.uri.toString())?.languageId ?? 'unknown';
     this.currentSession = sessionForQuestion(this.currentSession, Date.now());
+    const ratingSlot = {};
+    this.currentSession.ratings.push(ratingSlot);
     return {
       session: this.currentSession,
+      ratingSlot,
+      by: q.by,
       question: q.question,
       uri: q.uri,
       pasted: q.pasted,
@@ -212,6 +228,27 @@ export class Conversation implements vscode.Disposable {
   /** Whether the panel may open this URL: only a link Ponder built for the current conversation. */
   isOwnLink(url: string): boolean {
     return this.active?.exchange.turns.some((t) => t.kind === 'review' && t.links.some((l) => l.url === url)) ?? false;
+  }
+
+  /** 👍 / 👎 on the question in the panel. The same again takes it back; the other changes it. */
+  rate(value: RatingValue): void {
+    const a = this.active;
+    if (!a) return;
+    const next = a.ratingSlot.value === value ? undefined : value;
+    a.ratingSlot.value = next;
+    const rating = next && buildRating({ value: next, category: a.question.category, provider: a.by.provider, model: a.by.model, at: new Date() });
+    // One after another: a quick change of mind replaces the stored rating, never adds a second.
+    a.rated = (a.rated ?? Promise.resolve(undefined)).then(
+      async (previous) => {
+        if (rating) return this.ratings.put(rating, previous);
+        if (previous) await this.ratings.remove(previous);
+        return undefined;
+      },
+    ).catch((err) => {
+      this.log.warn(`couldn't store a rating: ${String(err)}`);
+      return undefined;
+    });
+    this.changed.fire();
   }
 
   /** "I disagree" with the latest assessment: marks the result, stored or still to come. */
