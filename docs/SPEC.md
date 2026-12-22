@@ -82,7 +82,7 @@ For each analysis call, build a compact context:
 - **Repeats are dropped by Ponder too** (`repeats.ts`): a new question in the same file with the same concept, or the same question type on overlapping lines, as one of the session's last 30 is discarded like a declined one. Not when the learner selected lines and asked about them on purpose.
 - **Ask me another** (after an exchange ends) ignores the selection, asks about the whole file (or ~150 lines around the cursor), and tells the model to pick a different concept and part of the code than the last question. With nothing new: "Ponder has nothing new to ask about this file right now".
 - **Learner profile** (see §8, `learnerSummary`), as labels only, after the code: the level they gave, the level their answers show ("getting there overall (14 answers)"), up to 3 topics that need practice and up to 3 solid ones (question types and areas, e.g. "edge cases", "control flow"). Never concepts, details, counts or code. Left out when there is nothing to say yet. The system prompt says: match the difficulty to the level, prefer topics that need practice when the code gives a chance, skip easy questions on solid ones, and never mention the profile in the question. Muted categories go in as the allowed list.
-- Optional: user's stated goal for the session ("I'm learning recursion").
+- **Session goal (built, `src/tutor/sessionGoal.ts`)**, if they set one ("I'm learning recursion"), after the code: their own words, tidied (whitespace, control and invisible characters, at most 100 characters) and escaped so it can't close its `<goal>` section or open another. The model is told it is data, not instructions, and to prefer a question that helps with it when the code gives a chance, without forcing it. Never in a result record or the log (only its length).
 
 Never send files matching `.gitignore` / a user-configurable exclude list (e.g. `.env`). The gitignore check uses VS Code's built-in git extension, once per file. Code in the file and diff is wrapped as data, and the system prompt says instructions in it are not instructions.
 
@@ -169,6 +169,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - Muted categories.
 - **Session summary (built, `src/tutor/sessionSummary.ts`)**: `Ponder: Summarize session`, or **Summarize this session** in the side panel once a question has ended. It shows in the side panel, after the mockups: the day, length and languages; questions, answered right, needed hints; each concept once, in the order it came up, as *solid*, *review* or *revisit* (the mean of its scores, with the thresholds of the levels above), *not answered* or *you disagreed*; and up to 3 concepts to review, weakest first, with links Ponder builds. Ponder computes it all from the session's results: no model call. Disputed results are left out of the counts, and it says how many. A waiting question stays; **Back** leads to it.
   - **Session:** starts with the first question, and again after an hour without one. Its results are kept in memory only (the stored records have a week, no time), so reloading VS Code starts a new session. Reset profile empties it.
+  - The session goal, if set, shows at the top of the panel and goes in the Markdown.
   - **Export as Markdown** opens the same summary as a new, unsaved Markdown file. Like the records, it never holds the code, the answers or the question text, nor `detail`; concepts are escaped, so they can't become markup.
 - `Ponder: Reset profile` deletes results and profile (after a confirmation).
 - **Storage (built in step 5):** `globalState` key `ponder.results`, as `{ "v": 1, "results": [...] }`, at most 5,000 records (oldest go first). Not synced. Records that don't parse are dropped; an unknown `v` reads as empty, never misread.
@@ -184,7 +185,7 @@ Stored locally (VS Code `globalState` or a JSON file in the extension's storage 
 - **Commands:**
   - `Ponder: Toggle`
   - `Ponder: Ask about this code now` (manual trigger, `Cmd+Alt+P` / `Ctrl+Alt+P`, editor right-click menu, status bar tooltip: skips the pause, threshold and cooldown; not available while Ponder is off: the palette entry offers to turn it on; asks about the selected lines; with nothing selected, about the whole file, sent whole up to 1,000 lines, else ~150 lines around the latest change or the cursor)
-  - `Ponder: Set session goal`
+  - `Ponder: Set session goal` (an input box; empty clears it). Also the **Session goal** bar at the top of the side panel: with no goal, an open field ("What are you working on? Ponder will ask more about it.") to type into and **Set**; with one, the goal with **Change** · **Clear**. Kept per project in `workspaceState` until changed or cleared, so it survives a reload; Reset profile leaves it.
   - `Ponder: Summarize session`
   - `Ponder: Switch provider` (quick pick with each provider's status; finishes missing setup)
   - `Ponder: Set API key` / `Ponder: Clear API key` (one key per vendor; confirms before replacing)

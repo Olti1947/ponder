@@ -76,6 +76,11 @@
         "category": "Ponder"
       },
       {
+        "command": "ponder.setSessionGoal",
+        "title": "Set session goal",
+        "category": "Ponder"
+      },
+      {
         "command": "ponder.summarizeSession",
         "title": "Summarize session",
         "category": "Ponder"

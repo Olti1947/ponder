@@ -11,6 +11,7 @@ const started = Date.now() - 14 * 60_000;
 /** The mockups' conversation, finished: the question has left the editor, the thread stays. */
 const conversation: PanelState = {
   canSummarize: true,
+  goal: 'Handle empty input in my stats functions',
   sessionStartedAt: started,
   status: { kind: 'ready' },
   hasQuestion: false,
@@ -107,6 +108,7 @@ const summary: PanelState = {
     day: 'Today',
     duration: '1 h 12 min',
     languages: 'Java + Python',
+    goal: 'Handle empty input in my stats functions',
     questions: 7,
     right: 5,
     neededHints: 2,
@@ -145,6 +147,8 @@ const summaryEdge: PanelState = {
 
 const log = (m: unknown) => console.log('[panel → extension]', m);
 const views: [string, PanelState][] = [
+  ['No question, no goal', empty],
+  ['Goal set, question waiting', { ...questionOnly, goal: 'Understand how React effects clean up after themselves when a component unmounts' }],
   ['Session summary (mockups)', summary],
   ['Session summary: edge cases', summaryEdge],
   ['Session summary: empty', summaryEmpty],

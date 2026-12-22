@@ -25,6 +25,7 @@ import { Conversation } from './tutor/conversation';
 import { Problem, ProviderLookup, QuestionEngine } from './tutor/questionEngine';
 import { ResultStore } from './tutor/resultStore';
 import { learnerSummary } from './tutor/learnerProfile';
+import { GoalStore } from './tutor/goalStore';
 import { SelfLevelStore } from './tutor/selfLevelStore';
 import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
 import { ProgressView } from './ui/progressView';
@@ -179,9 +180,16 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const results = new ResultStore(context.globalState, log);
+  const goals = new GoalStore(context.workspaceState, log);
   const selfLevel = new SelfLevelStore(context.globalState, log);
   // Questions fit the learner: their level and weak and solid topics, as labels (SPEC §6).
-  const engine = new QuestionEngine(log, lookupProvider, onProblem, () => learnerSummary(results.all(), selfLevel.get(), new Date()));
+  const engine = new QuestionEngine(
+    log,
+    lookupProvider,
+    onProblem,
+    () => learnerSummary(results.all(), selfLevel.get(), new Date()),
+    () => goals.get(),
+  );
   const tracker = new ChangeTracker(log, engine);
   // Created right after the presenter; a dismissal reaches it before the question clears.
   let conversation: Conversation | undefined;
@@ -202,7 +210,7 @@ export function activate(context: vscode.ExtensionContext): void {
       wasAnswering = now;
     }),
   );
-  const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'));
+  const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'), goals);
   panelView = panel;
   const progress = new ProgressView(context.extensionUri, results, selfLevel, engine);
   void refresh();
@@ -265,6 +273,8 @@ export function activate(context: vscode.ExtensionContext): void {
     progress,
     vscode.commands.registerCommand('ponder.showProgress', () => progress.show()),
     vscode.commands.registerCommand('ponder.summarizeSession', () => panel.showSummary()),
+    goals,
+    vscode.commands.registerCommand('ponder.setSessionGoal', () => goals.prompt()),
     vscode.commands.registerCommand('ponder.setLevel', () => selfLevel.pick()),
     vscode.commands.registerCommand('ponder.resetProfile', async () => {
       // The profile: the results and the level the learner gave.

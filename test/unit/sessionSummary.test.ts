@@ -174,3 +174,16 @@ describe('sessionMarkdown', () => {
     expect(md).toContain("1 result you disagreed with isn't counted.");
   });
 });
+
+describe('the session goal', () => {
+  it('goes in the summary and its Markdown, escaped', () => {
+    const s = summarizeSession(session([rec({})]), now, 'learn *loops* <b>')!;
+    expect(s.goal).toBe('learn *loops* <b>');
+    expect(sessionMarkdown(s, now)).toContain('\nGoal: learn \\*loops\\* \\<b\\>\n');
+  });
+
+  it('is left out without one', () => {
+    expect(summarizeSession(session([rec({})]), now)!.goal).toBeUndefined();
+    expect(sessionMarkdown(summary(rec({})), now)).not.toContain('Goal:');
+  });
+});

@@ -2,6 +2,7 @@
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
 import { KeyboardEvent, RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { GoalBar } from './GoalBar';
 import { SessionSummaryView } from './SessionSummaryView';
 import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
 
@@ -24,6 +25,8 @@ export function Panel({ state, now, send }: Props) {
         <span>🦉 Ponder</span>
         <span>{sessionLabel(state.sessionStartedAt, now)}</span>
       </header>
+
+      <GoalBar goal={state.goal} send={send} />
 
       {state.summary ? (
         <SessionSummaryView summary={state.summary} hasQuestion={state.hasQuestion} send={send} />

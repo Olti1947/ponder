@@ -172,3 +172,16 @@ describe('splitInlineCode', () => {
     expect(splitInlineCode('a ` b <img src=x>')).toEqual([{ code: false, text: 'a ` b <img src=x>' }]);
   });
 });
+
+describe('parseFromPanel: the session goal', () => {
+  it('takes text, empty included (it clears the goal)', () => {
+    expect(parseFromPanel({ type: 'setGoal', goal: 'recursion' })).toEqual({ type: 'setGoal', goal: 'recursion' });
+    expect(parseFromPanel({ type: 'setGoal', goal: '' })).toEqual({ type: 'setGoal', goal: '' });
+  });
+
+  it('refuses anything else', () => {
+    expect(parseFromPanel({ type: 'setGoal' })).toBeUndefined();
+    expect(parseFromPanel({ type: 'setGoal', goal: 5 })).toBeUndefined();
+    expect(parseFromPanel({ type: 'setGoal', goal: 'x'.repeat(1_001) })).toBeUndefined();
+  });
+});
