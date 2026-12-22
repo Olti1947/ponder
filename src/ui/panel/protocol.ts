@@ -45,6 +45,8 @@ export interface PanelState {
   summary?: SessionSummary | 'empty';
   /** A question of this session has ended: the panel links to the summary. */
   canSummarize?: boolean;
+  /** Their goal for the session; none: the panel invites them to set one. */
+  goal?: string;
 }
 
 export type ToPanel = { type: 'state'; state: PanelState };
@@ -67,7 +69,11 @@ export type FromPanel =
   | { type: 'showSummary' }
   | { type: 'closeSummary' }
   | { type: 'exportSummary' }
+  | { type: 'setGoal'; goal: string }
   | { type: 'answer'; text: string };
+
+/** Longest goal message the extension reads; the goal itself is cut to `MAX_GOAL_CHARS`. */
+const MAX_GOAL_MESSAGE = 1_000;
 
 /** Longest answer the panel may send. */
 export const MAX_ANSWER_CHARS = 2_000;
@@ -97,6 +103,9 @@ export function parseFromPanel(raw: unknown): FromPanel | undefined {
     case 'closeSummary':
     case 'exportSummary':
       return { type: m.type };
+    case 'setGoal':
+      // Empty clears it; the extension tidies and shortens it (`normalizeGoal`).
+      return typeof m.goal === 'string' && m.goal.length <= MAX_GOAL_MESSAGE ? { type: 'setGoal', goal: m.goal } : undefined;
     case 'openLink':
       // The extension opens it only if it is one of the links it sent.
       return typeof m.url === 'string' && m.url.length <= 2_000 ? { type: 'openLink', url: m.url } : undefined;

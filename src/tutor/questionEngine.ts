@@ -87,6 +87,8 @@ export class QuestionEngine {
     private readonly onProblem: (problem: Problem) => void,
     /** What to tell the model about the learner (labels only), or nothing yet. */
     private readonly learner: () => LearnerSummary | undefined = () => undefined,
+    /** Their goal for the session, in their own words, or none. */
+    private readonly goal: () => string | undefined = () => undefined,
   ) {}
 
   /** `onStart` runs when the model call really starts (not when it's busy or there's no model). */
@@ -180,6 +182,7 @@ export class QuestionEngine {
       categories,
       focus: req.focus,
       learner: this.learner(),
+      goal: this.goal(),
     });
     // Sizes and ranges only: the code itself never goes to the log.
     this.log.debug(

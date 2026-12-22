@@ -64,6 +64,8 @@ export interface SessionSummary {
   duration: string;
   /** "Java + Python", in the order they came up. */
   languages: string;
+  /** Their goal, if they set one: in the Markdown (the panel shows it in its goal bar). */
+  goal?: string;
   questions: number;
   right: number;
   neededHints: number;
@@ -151,7 +153,7 @@ function shortLinks(concept: string, languageId: string): ReviewLink[] {
 }
 
 /** The summary, or `undefined` when no question of the session has ended yet. */
-export function summarizeSession(session: Session | undefined, now: number): SessionSummary | undefined {
+export function summarizeSession(session: Session | undefined, now: number, goal?: string): SessionSummary | undefined {
   if (!session || session.results.length === 0) return undefined;
   const { results, startedAt, lastActivityAt } = session;
   const groups = byConcept(results);
@@ -163,6 +165,7 @@ export function summarizeSession(session: Session | undefined, now: number): Ses
     day: day === dateLabel(new Date(now)) ? 'Today' : day,
     duration: durationLabel(end - startedAt),
     languages: [...new Set(results.map((r) => r.language).filter((l) => l !== 'unknown').map(languageLabel))].join(' + '),
+    ...(goal ? { goal } : {}),
     questions: results.length,
     right: scored.filter((r) => r.result === 'yes').length,
     neededHints: scored.filter((r) => r.hints > 0).length,
@@ -191,6 +194,7 @@ export function sessionMarkdown(s: SessionSummary, now: number): string {
     '# Ponder session summary',
     '',
     [day, s.duration, ...(s.languages ? [escapeMarkdown(s.languages)] : [])].join(' · '),
+    ...(s.goal ? ['', `Goal: ${escapeMarkdown(s.goal)}`] : []),
     '',
     `- Questions: ${s.questions}`,
     `- Answered right: ${s.right}`,

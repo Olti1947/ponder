@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { Conversation } from '../tutor/conversation';
 import { panelState } from '../tutor/panelState';
+import { GoalStore } from '../tutor/goalStore';
 import { sessionMarkdown, SessionSummary, summarizeSession } from '../tutor/sessionSummary';
 import { PanelStatus, parseFromPanel, ToPanel } from './panel/protocol';
 import { QuestionPresenter } from './questionPresenter';
@@ -46,8 +47,10 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     private readonly conversation: Conversation,
     /** The learner opened the question's code: counts as engagement (resets the dismissal streak). */
     private readonly onEngage: () => void,
+    private readonly goals: GoalStore,
   ) {
     this.disposables = [
+      goals.onDidChange(() => this.update()),
       vscode.window.registerWebviewViewProvider(PanelView.viewId, this),
       // The conversation follows the presenter's question, so this fires for both.
       conversation.onDidChange(() => this.questionChanged()),
@@ -93,7 +96,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   }
 
   private get summary(): SessionSummary | undefined {
-    return summarizeSession(this.conversation.session, Date.now());
+    return summarizeSession(this.conversation.session, Date.now(), this.goals.get());
   }
 
   /** Opens the summary as a new, unsaved Markdown file: the learner reads it, then saves it or not. */
@@ -195,6 +198,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
         this.showingSummary = msg.type === 'showSummary';
         this.update();
       } else if (msg.type === 'exportSummary') void this.exportSummary();
+      else if (msg.type === 'setGoal') void this.goals.set(msg.goal);
       else if (msg.type === 'mute') void vscode.commands.executeCommand('ponder.muteCategory');
       else if (msg.type === 'turnOn') void vscode.commands.executeCommand('ponder.toggle');
       else if (msg.type === 'setUp') void vscode.commands.executeCommand('ponder.switchProvider');
@@ -252,6 +256,7 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
         ...panelState(this.conversation.view, this.conversation.session?.startedAt, this.status),
         ...(this.closing ? { confirmingClose: true } : {}),
         ...(summary ? { canSummarize: true } : {}),
+        ...(this.goals.get() ? { goal: this.goals.get() } : {}),
         ...(this.showingSummary ? { summary: summary ?? 'empty' } : {}),
       },
     } satisfies ToPanel);
