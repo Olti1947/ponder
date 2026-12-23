@@ -9,10 +9,15 @@ import { withDeadline } from './deadline';
  * `COPILOT_LIST_TIMEOUT_MS` counts as unavailable, so the status bar never waits for good.
  */
 export async function isCopilotAvailable(): Promise<boolean> {
+  return (await copilotFamilies()).length > 0;
+}
+
+/** The model families Copilot offers extensions, each once; empty when it isn't available. */
+export async function copilotFamilies(): Promise<string[]> {
   try {
     const models = await withDeadline(Promise.resolve(vscode.lm.selectChatModels({ vendor: 'copilot' })), COPILOT_LIST_TIMEOUT_MS);
-    return models.length > 0;
+    return [...new Set(models.map((m) => m.family || m.id))];
   } catch {
-    return false;
+    return [];
   }
 }

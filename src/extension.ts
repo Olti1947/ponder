@@ -31,6 +31,7 @@ import { dueConcepts } from './tutor/repetition';
 import { SelfLevelStore } from './tutor/selfLevelStore';
 import { PANEL_LOCATIONS, PanelView } from './ui/panelView';
 import { ProgressView } from './ui/progressView';
+import { SettingsView } from './ui/settingsView';
 import { QuestionPresenter } from './ui/questionPresenter';
 import { PonderStatusBar } from './ui/statusBar';
 import { escapeMarkdown } from './ui/statusBarView';
@@ -173,8 +174,8 @@ export function activate(context: vscode.ExtensionContext): void {
     void vscode.window.showWarningMessage(`Ponder: ${p.message}.`, fix).then((choice) => {
       if (choice === 'Set API key') void vscode.commands.executeCommand('ponder.setApiKey');
       else if (choice === 'Open Settings') {
-        const setting = p.kind === 'endpoint' ? 'ponder.openaiCompatible.baseUrl' : 'ponder.models';
-        void vscode.commands.executeCommand('workbench.action.openSettings', setting);
+        // The provider is in use, so the page shows its model (and endpoint).
+        void vscode.commands.executeCommand('ponder.openSettings');
       }
       else if (choice === 'Switch provider') void vscode.commands.executeCommand('ponder.switchProvider');
       else if (choice === 'Show log') log.show(true);
@@ -186,11 +187,12 @@ export function activate(context: vscode.ExtensionContext): void {
   const ratings = new RatingStore(context.globalState, log);
   const selfLevel = new SelfLevelStore(context.globalState, log);
   // Questions fit the learner: their level and weak and solid topics, as labels (SPEC §6).
+  const learner = () => learnerSummary(results.all(), selfLevel.get(), new Date());
   const engine = new QuestionEngine(
     log,
     lookupProvider,
     onProblem,
-    () => learnerSummary(results.all(), selfLevel.get(), new Date()),
+    learner,
     () => goals.get(),
     () => dueConcepts(results.all(), new Date()),
   );
@@ -217,6 +219,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'), goals);
   panelView = panel;
   const progress = new ProgressView(context.extensionUri, results, selfLevel, engine);
+  const settingsPage = new SettingsView(context.extensionUri, log, { apiKeys, goals, selfLevel, results, learner, availability });
   void refresh();
   // Once, on first run: how much they have programmed (non-modal; ignoring it is fine).
   if (readSettings().enabled) void selfLevel.askOnFirstRun();
@@ -242,7 +245,7 @@ export function activate(context: vscode.ExtensionContext): void {
     };
     if (outcome === 'declined' && allowedCategories(readSettings().mutedCategories).length === 0) {
       const open = await vscode.window.showInformationMessage('Ponder: every question type is muted, so there is nothing to ask.', 'Open Settings');
-      if (open) void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.mutedCategories');
+      if (open) void vscode.commands.executeCommand('ponder.openSettings');
       return;
     }
     const choice = await vscode.window.showInformationMessage(`Ponder: ${messages[outcome]}`, 'Show log');
@@ -276,6 +279,8 @@ export function activate(context: vscode.ExtensionContext): void {
     selfLevel,
     progress,
     vscode.commands.registerCommand('ponder.showProgress', () => progress.show()),
+    settingsPage,
+    vscode.commands.registerCommand('ponder.openSettings', () => settingsPage.show()),
     vscode.commands.registerCommand('ponder.summarizeSession', () => panel.showSummary()),
     goals,
     vscode.commands.registerCommand('ponder.setSessionGoal', () => goals.prompt()),
@@ -343,7 +348,7 @@ export function activate(context: vscode.ExtensionContext): void {
       if (choice === 'Undo') {
         await updateSetting('mutedCategories', readSettings().mutedCategories.filter((c) => c !== category));
       } else if (choice === 'Open Settings') {
-        void vscode.commands.executeCommand('workbench.action.openSettings', 'ponder.mutedCategories');
+        void vscode.commands.executeCommand('ponder.openSettings');
       }
     }),
     vscode.commands.registerCommand('ponder.acceptOffer', async () => {

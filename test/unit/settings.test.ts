@@ -14,6 +14,8 @@ describe('normalizeSettings', () => {
     excludeGlobs: ['.env*', '**/secrets/**'],
     allowFullSolutions: false,
     mutedCategories: ['performance', 'testing', 'style'],
+    categoryPriority: ['bugs', 'depth', 'performance', 'testing', 'advice', 'style'],
+    depth: 'auto',
   };
 
   it('uses defaults for missing or invalid values', () => {

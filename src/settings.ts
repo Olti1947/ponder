@@ -1,7 +1,8 @@
 // Pure types and helpers for Ponder's settings. No `vscode` import, so it is unit-testable.
 
 import { PROVIDER_IDS, ProviderId } from './llm/vendors';
-import { Category, CATEGORIES, DEFAULT_MUTED } from './tutor/categories';
+import { Category, CATEGORIES, DEFAULT_MUTED, Group, normalizePriority } from './tutor/categories';
+import { DepthSetting, normalizeDepth } from './tutor/depth';
 
 export type Preset = 'low' | 'medium' | 'high';
 /** `custom` uses the timing settings the user set; a preset ignores them. */
@@ -36,6 +37,10 @@ export interface PonderSettings {
   allowFullSolutions: boolean;
   /** Question types Ponder never asks about (SPEC §4), in priority order. Empty = none muted. */
   mutedCategories: Category[];
+  /** Which group of question types comes first when several fit (SPEC §10b). Every group, once. */
+  categoryPriority: Group[];
+  /** How deep questions go (SPEC §10b). */
+  depth: DepthSetting;
 }
 
 /** `medium` is SPEC §5 and matches the package.json defaults of the timing settings. */
@@ -81,6 +86,8 @@ export function normalizeSettings(raw: {
   excludeGlobs?: unknown;
   allowFullSolutions?: unknown;
   mutedCategories?: unknown;
+  categoryPriority?: unknown;
+  depth?: unknown;
 }): PonderSettings {
   const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
   return {
@@ -96,6 +103,8 @@ export function normalizeSettings(raw: {
     excludeGlobs: [...new Set([...DEFAULT_EXCLUDE_GLOBS, ...(stringList(raw.excludeGlobs) ?? [])])],
     allowFullSolutions: raw.allowFullSolutions === true,
     mutedCategories: normalizeMuted(raw.mutedCategories),
+    categoryPriority: normalizePriority(raw.categoryPriority),
+    depth: normalizeDepth(raw.depth),
   };
 }
 
@@ -190,7 +199,8 @@ function normalizeModels(raw: unknown): ModelMap {
   return out;
 }
 
-function normalizeBaseUrl(raw: unknown): string {
+/** An http(s) URL without trailing slashes, or '' for anything else. */
+export function normalizeBaseUrl(raw: unknown): string {
   if (typeof raw !== 'string' || raw.trim() === '') return '';
   try {
     const url = new URL(raw.trim());

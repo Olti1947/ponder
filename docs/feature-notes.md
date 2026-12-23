@@ -64,7 +64,19 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Finishing a block counts | Closing a function, class or loop can trigger a question even below the line threshold. | ✅ | ☐ |
 | Debugging pauses Ponder | No questions during a debug session; changes made meanwhile are checked when it ends. | ✅ | ☐ |
 | Back-off | Dismiss 3 questions in a row and the cooldown doubles. Answering or taking a hint resets the count. | ✅ | ☐ |
-| Question types | 12 categories in 6 groups (Depth, Bugs, Advice, Performance, Testing, Style). Performance, Testing and Style are off until turned on. | ✅ (setting 🕒 step 6) | ☐ |
+| Question types | 12 categories in 6 groups (Depth, Bugs, Advice, Performance, Testing, Style). Performance, Testing and Style are off until turned on. | ✅ | ☐ |
+
+## The settings page
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| Open it | **Ponder: Open Settings**, or **Settings** in the status bar tooltip. Changes apply right away. | 🔄 #14 | ☐ |
+| Presets | **Gentle**, **Balanced** (the defaults) or **Challenge me** set how often, which types and how deep at once. Your model, goal and priority order stay as they are. | 🔄 #14 | ☐ |
+| Live estimate | Move a slider and "≈ 3–5 questions / 30 min" follows. It's an estimate from simulated sessions. | 🔄 #14 | ☐ |
+| Question types | Turn a group on or off, or pick single types with the chips. | 🔄 #14 | ☐ |
+| Priority | Drag ⠿ (or use the arrow keys on it). When several types fit your code, Ponder asks the first. | 🔄 #14 | ☐ |
+| Depth | **Use** asks what, **Reason** why, **Internals** what happens underneath. **Auto** starts from your level and goes deeper as your answers improve. | 🔄 #14 | ☐ |
+| Provider, model and keys | Pick a provider and model, and see which vendors have a saved key. Keys themselves stay in the OS keychain. | 🔄 #14 | ☐ |
 
 ## What counts as "your change"
 

@@ -18,6 +18,8 @@ export function readSettings(): PonderSettings {
     excludeGlobs: cfg.get('excludeGlobs'),
     allowFullSolutions: cfg.get('allowFullSolutions'),
     mutedCategories: cfg.get('mutedCategories'),
+    categoryPriority: cfg.get('categoryPriority'),
+    depth: cfg.get('depth'),
   });
 }
 

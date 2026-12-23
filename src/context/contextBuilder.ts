@@ -2,6 +2,7 @@
 
 import { structuredPatch } from 'diff';
 import { Category } from '../tutor/categories';
+import { Depth, DEPTH_PROMPT } from '../tutor/depth';
 import { LEVEL_LABEL } from '../tutor/levels';
 import { LearnerSummary } from '../tutor/learnerProfile';
 import { AskedBefore } from '../tutor/repeats';
@@ -40,6 +41,8 @@ export interface ContextInput {
   focus?: { startLine: number; endLine: number } | 'file';
   /** What Ponder knows about the learner (`learnerSummary`): labels only. None yet: left out. */
   learner?: LearnerSummary;
+  /** How deep the question should go (`resolveDepth`). Nothing to go on yet: left out. */
+  depth?: Depth;
   /** Their goal for the session, in their own words (`normalizeGoal`). None: left out. */
   goal?: string;
   /** Concepts due again (`dueConcepts`), as the model wrote them. None: left out. */
@@ -76,7 +79,8 @@ export function buildContext(input: ContextInput): AnalysisContext {
     `What changed since the last question (unified diff):`,
     `<diff>\n${escapeTags(diffText(input))}\n</diff>`,
   ];
-  parts.push(`Allowed categories: ${input.categories.join(', ')}.`);
+  parts.push(`Allowed categories, in priority order: ${input.categories.join(', ')}.`);
+  if (input.depth) parts.push(`Depth: ${DEPTH_PROMPT[input.depth]}`);
   if (wholeFile) {
     parts.push(
       window.startLine === 1 && window.endLine === lineCount
