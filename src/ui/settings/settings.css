@@ -28,7 +28,7 @@ body {
 
 .set .sec { border-top: 1px solid var(--line); padding: 15px 24px; }
 .set .top { border-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-.set .owl { font-size: 32px; line-height: 1; }
+.set .pip { flex: none; }
 .set .title { flex: 1 1 220px; }
 .set .top .seg { flex: 0 1 270px; }
 .set h1 { margin: 0; font-size: 17px; font-weight: 700; }

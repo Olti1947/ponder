@@ -10,6 +10,7 @@ import { estimateLabel } from '../../tutor/estimate';
 import { SELF_LEVEL_LABEL } from '../../tutor/learnerProfile';
 import { currentPreset, PAGE_PRESET_LABEL, PAGE_PRESETS } from '../../tutor/presets';
 import { MAX_GOAL_CHARS } from '../../tutor/sessionGoal';
+import { Pip } from '../Pip';
 import type { FromSettings, SettingsState } from './protocol';
 
 type Send = (msg: FromSettings) => void;
@@ -62,9 +63,7 @@ export function Settings({ state, send }: { state: SettingsState; send: Send }) 
   return (
     <main className="set">
       <header className="sec top">
-        <span className="owl" aria-hidden="true">
-          🦉
-        </span>
+        <Pip width={40} />
         <div className="title">
           <h1>Ponder Settings</h1>
           <p className="sub">
