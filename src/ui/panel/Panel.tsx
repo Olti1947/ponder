@@ -2,6 +2,7 @@
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
 import { KeyboardEvent, RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { Pip } from '../Pip';
 import { GoalBar } from './GoalBar';
 import { SessionSummaryView } from './SessionSummaryView';
 import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
@@ -22,7 +23,9 @@ export function Panel({ state, now, send }: Props) {
   return (
     <div className="ponder">
       <header className="ph">
-        <span>🦉 Ponder</span>
+        <span className="brand">
+          <Pip width={18} /> Ponder
+        </span>
         <span>{sessionLabel(state.sessionStartedAt, now)}</span>
       </header>
 

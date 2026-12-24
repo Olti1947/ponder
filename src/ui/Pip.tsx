@@ -1,4 +1,4 @@
-// Pip, Ponder's owl: `owl()` from design/owl.py in its default pose (eyes open, wings down), shapes
+// Pip, Ponder's owl, in the headers of the side panel, progress tab and settings page: `owl()` from design/owl.py in its default pose (eyes open, wings down), shapes
 // and colours unchanged. test/unit/pip.test.ts compares it with the design. The other states and
 // the animations come with #15.
 
