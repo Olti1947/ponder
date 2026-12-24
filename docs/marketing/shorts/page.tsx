@@ -37,7 +37,12 @@ interface Video extends Partial<EditorSpec> {
   editors?: EditorSpec[];
   /** *stars* are the accent colour. */
   captions: { start: number; end: number; text: string }[];
-  pip: { at: number; state: Pip }[];
+  /** `phase`: how far into its animations Pip starts, e.g. to blink at the right moment. `lean`: towards the code. */
+  pip: { at: number; state: Pip; phase?: number; lean?: boolean }[];
+  /** Where Pip looks when idle; without it, where the design has it look. */
+  gaze?: { at: number; look: 'viewer' | 'code' }[];
+  /** `below`: Pip sits under the editor, larger. */
+  layout?: 'below';
   /** Lines shown selected, as if just pasted. */
   pasted?: { from: number; to: number; fade: [number, number] };
   question?: { category: Category; line: number; marker: number; open: number; close?: number; text: string };
@@ -93,7 +98,7 @@ function row({ text, ghost }: Line, i: number, asked: boolean, cursor: boolean):
 }
 
 document.body.innerHTML = `
-<div id="stage" class="${split ? 'split' : ''}">
+<div id="stage" class="${split ? 'split' : (v.layout ?? '')}">
   <div id="group">
     <div id="caption"></div>
     ${split ? '' : '<div id="pip"></div>'}
@@ -125,6 +130,31 @@ function pose(el: HTMLElement, state: Pip, since: number) {
     a.pause();
     a.currentTime = Math.max(0, since) * 1000;
   }
+}
+
+/** Where Pip looks, in its drawing's units from the middle of each eye, within the range the design's states use. */
+function lookAt(t: number): [number, number] {
+  const look = v.gaze!.filter((g) => t >= g.at).at(-1)!.look;
+  if (look === 'viewer') return [0, 1];
+  const { lines, active } = codeAt(editors[0], t);
+  const eyes = $('#pip').offsetLeft + $('#pip').offsetWidth / 2;
+  const x = 168 + lines[active].text.length * 21.7 - eyes; // the cursor, from Pip's eyes
+  const y = 470 + active * 56 - ($('#pip').offsetTop + $('#pip').offsetHeight * 0.4);
+  const d = Math.hypot(x, y);
+  return [(8.5 * x) / d, (8.5 * y) / d];
+}
+/** Moves the idle pupils: the average of the last 0.24 s, so the eyes glide when the cursor jumps. */
+function gaze(t: number) {
+  const n = 8;
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = lookAt(Math.max(0, t - i * 0.03));
+    x += a / n;
+    y += b / n;
+  }
+  // The idle drawing's pupils and glints are at (-8, 4) from the middle of the eyes.
+  document.querySelectorAll('#pip .eyes circle').forEach((c, i) => i > 1 && c.setAttribute('transform', `translate(${x + 8} ${y - 4})`));
 }
 
 let drawn = '';
@@ -187,7 +217,7 @@ function drawEditor(e: EditorSpec, el: HTMLElement, t: number, cover: boolean) {
 function render(at: number, cover = false) {
   const t = cover ? (v.cover.at ?? 0) : at;
   const opened = q && !cover ? ease((t - q.open) / 0.45) * (1 - ease((t - (q.close ?? Infinity)) / 0.35)) : 0;
-  $('#group').style.transform = `translateY(${280 * (1 - opened)}px)`;
+  $('#group').style.transform = `translateY(${(v.layout === 'below' ? 100 : 280) * (1 - opened)}px)`;
 
   const c = v.captions.find((x) => t >= x.start && t < x.end);
   const cap = $('#caption');
@@ -204,7 +234,14 @@ function render(at: number, cover = false) {
   editors.forEach((e, i) => drawEditor(e, wins[i], t, cover));
 
   const step = v.pip.filter((s) => t >= s.at).at(-1)!;
-  pose($('#pip'), cover ? 'ask' : step.state, cover ? 1 : t - step.at);
+  pose($('#pip'), cover && q ? 'ask' : step.state, cover ? 1 : t - step.at + (step.phase ?? 0));
+  if (v.gaze && step.state === 'idle') gaze(cover ? 0 : t);
+  const leaning = v.pip.find((p) => p.lean);
+  if (leaning && !cover) {
+    const back = v.pip[v.pip.indexOf(leaning) + 1].at;
+    const lean = ease((t - leaning.at) / 0.5) * (1 - ease((t - back) / 0.35));
+    $('#pip').style.transform = `translateY(${-14 * lean}px) scale(${1 + 0.07 * lean})`;
+  } else $('#pip').style.transform = '';
 
   $('#panel').style.opacity = String(opened);
   $('#panel').style.transform = `translateY(${70 * (1 - opened)}px)`;

@@ -19,6 +19,8 @@ Look at the stills before rendering the video. Both commands warn when code or a
 |---|---|
 | Code, words and when everything happens | `videos/<id>.json` (picture and sound both read it) |
 | One editor (`pasted`) or two, one above the other (`split`) | `code` or `steps` in the file itself, or an `editors` list |
+| Pip under the editor, watching the cursor (`silence`) | `layout` and `gaze` |
+| No beat, or a quieter video | `music`, `loudness` |
 | How it is drawn: `render(t)` | `page.tsx`, `page.css` |
 | Sound | `audio.mjs`, synthesised: no samples |
 

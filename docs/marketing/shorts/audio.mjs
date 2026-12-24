@@ -22,10 +22,10 @@ export function soundtrack(video) {
     let low = 0;
     add(at, seconds, (s) => (low += soft * (noise() - low)) * gain * Math.exp(-s / decay));
   };
-  const click = (at, gain) => hiss(at, 0.03, gain, 0.005, 0.35);
+  const click = (at, gain) => hiss(at, 0.03, gain * (video.music === false ? 0.6 : 1), 0.005, 0.35); // softer with no beat to hide them
   const chime = (at, gain) => ['E5', 'G5', 'C6'].forEach((n, i) => tone(at + i * 0.13, n, gain, 0.4));
 
-  for (let b = 0; b * BEAT < video.endCard.at; b++) {
+  for (let b = 0; video.music !== false && b * BEAT < video.endCard.at; b++) {
     const at = b * BEAT;
     if (b % 4 === 0) CHORDS[(b / 4) % 4].forEach((n, i) => tone(at + i * 0.015, n, i ? 0.035 : 0.08, 0.75));
     if (b % 2 === 0) add(at, 0.3, (s) => 0.13 * Math.sin(TAU * (48 * s + 2.2 * (1 - Math.exp(-s / 0.035)))) * Math.exp(-s / 0.09));

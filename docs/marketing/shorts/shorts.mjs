@@ -51,15 +51,16 @@ function loudness(file) {
 }
 const ffmpeg = (...args) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
 
-/** Adds the sound to a drawn picture: one fixed gain and a limiter (oversampled, so peaks between samples count too), aimed at -14 LUFS. */
+/** Adds the sound to a drawn picture: one fixed gain and a limiter (oversampled, so peaks between samples count too), aimed at the video's loudness or -14 LUFS. */
 function finish(picture, a, b) {
   const wav = join(work, 'sound.wav');
   const master = join(work, 'master.wav');
   writeFileSync(wav, soundtrack(video));
-  let gain = -14 - loudness(wav);
+  const target = video.loudness ?? -14;
+  let gain = target - loudness(wav);
   for (let pass = 0; pass < 3; pass++) {
     ffmpeg('-i', wav, '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.7:level=false`, '-ar', '48000', master);
-    gain += -14 - loudness(master); // what the limiter took away
+    gain += target - loudness(master); // what the limiter took away
   }
   const file = join(out, a === 0 && b === video.duration ? `ponder-${id}.mp4` : `test-${a}-${b}.mp4`);
   ffmpeg('-i', picture, '-ss', String(a), '-t', String(b - a), '-i', master, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', file);
@@ -114,7 +115,7 @@ try {
   };
 
   if (mode === 'stills') {
-    const times = [0, ...video.captions.map((c) => c.start + 0.6), ...(video.exchange ?? []).map((m) => m.at + 0.3), video.endCard.at + 1].sort((a, b) => a - b);
+    const times = [0, ...(video.stills ?? []), ...video.captions.map((c) => c.start + 0.6), ...(video.exchange ?? []).map((m) => m.at + 0.3), video.endCard.at + 1].sort((a, b) => a - b);
     for (const t of times) {
       writeFileSync(join(out, 'stills', `${t.toFixed(2).padStart(5, '0')}.png`), await shot(`render(${t})`, 'png'));
       for (const p of await run('problems()')) console.warn(`${t.toFixed(2)} s: ${p}`);

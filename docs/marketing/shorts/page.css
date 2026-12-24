@@ -39,6 +39,11 @@ html, body { margin: 0; height: auto; background: #111216 !important; }
 .split .label { margin-left: auto; font-size: 24px; font-weight: 700; color: #b4b9c4; }
 .split .label.asks { color: #e9964a; }
 
+/* Pip under the editor, larger. */
+.below #caption { width: 880px; }
+.below .code { min-height: 364px; box-sizing: border-box; }
+.below #pip { left: 325px; top: 850px; width: 350px; height: 385px; transform-origin: 50% 100%; }
+
 /* The real panel, enlarged. The goal box and the buttons are hidden, so the text is readable on a phone. */
 #panel { position: absolute; left: 60px; top: 936px; width: 400px; height: 265px; transform-origin: 0 0; scale: 2.2; border-radius: 9px; overflow: hidden;
   --vscode-font-size: 16px; --vscode-editor-font-family: "Cascadia Mono"; font-family: Inter, sans-serif; font-size: 16px; line-height: 1.4; }
