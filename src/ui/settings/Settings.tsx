@@ -39,22 +39,32 @@ const CHIP_LABEL: Readonly<Record<Category, string>> = {
   style: 'Style',
 };
 
-const DEPTH_ABOUT: Readonly<Record<Depth, ReactNode>> = {
-  use: (
-    <>
-      "Use" asks <i>what</i> your code does and how to use it.
-    </>
-  ),
-  reason: (
-    <>
-      "Reason" asks <i>why</i>, not just <i>what</i>.
-    </>
-  ),
-  internals: (
-    <>
-      "Internals" asks what happens <i>underneath</i>.
-    </>
-  ),
+/** What each depth asks, who it suits, and an example. The examples are about the same code, so they compare. */
+const DEPTH_ABOUT: Readonly<Record<Depth, { asks: ReactNode; example: string }>> = {
+  use: {
+    asks: (
+      <>
+        Asks <i>what</i> your code does and how to use it. Good when a language or library is new to you.
+      </>
+    ),
+    example: 'What does “seen” contain after this loop?',
+  },
+  reason: {
+    asks: (
+      <>
+        Asks <i>why</i> it works and why you chose it, not just what it does. Good once the basics feel familiar.
+      </>
+    ),
+    example: 'Why did you use a set for “seen” here, and not a list?',
+  },
+  internals: {
+    asks: (
+      <>
+        Asks what happens <i>underneath</i>: memory, the runtime or the library. Good when you want the full picture.
+      </>
+    ),
+    example: 'How does a set find “word” without checking every item?',
+  },
 };
 
 export function Settings({ state, send }: { state: SettingsState; send: Send }) {
@@ -440,12 +450,19 @@ function DepthLevel({ state, send }: { state: SettingsState; send: Send }) {
         value={now}
         onPick={(d) => send({ type: 'depth', depth: d })}
       />
-      <p className="sub">
-        {now ? DEPTH_ABOUT[now] : 'Ponder picks a depth once you set your level or answer a few questions.'}
-      </p>
+      {now ? (
+        <div className="about sub">
+          <p>{DEPTH_ABOUT[now].asks}</p>
+          <p className="example">
+            <b>Example:</b> {DEPTH_ABOUT[now].example}
+          </p>
+        </div>
+      ) : (
+        <p className="about sub">How deep questions go. Ponder picks a level once you set yours or answer a few questions, or pick one here.</p>
+      )}
       <div className="row">
-        <span className="sub" id="set-auto">
-          <b>Auto</b> goes deeper as your answers improve
+        <span className="sub">
+          <b id="set-auto">Auto</b> starts from your level and goes deeper as your answers improve, or easier when they show you need practice.
         </span>
         <Toggle
           labelledBy="set-auto"

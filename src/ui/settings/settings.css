@@ -118,7 +118,8 @@ body {
 .set .chip.on { background: color-mix(in srgb, var(--accent) 26%, var(--bg)); color: var(--accent-text); }
 
 /* Depth, model, text fields */
-.set .two .seg + .sub { margin: 8px 0; }
+.set .about { margin: 10px 0 12px; }
+.set .example { margin-top: 6px; padding-left: 9px; border-left: 2px solid var(--accent); }
 .field { display: grid; grid-template-columns: 66px 1fr; align-items: center; gap: 2px 8px; margin-bottom: 7px; }
 .field .warn { grid-column: 2; }
 .set input[type="text"], .set select {
