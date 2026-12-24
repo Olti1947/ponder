@@ -221,7 +221,7 @@ ponder.languages: string[] (empty = all)
 
 A visual settings page (`Ponder: Open Settings`, also opened from the status bar) that reads and writes the settings above. No JSON editing needed.
 
-- **Presets** (`src/tutor/presets.ts`) set frequency, question types and depth at once. They leave the priority order, provider, model, session goal and full solutions alone. None is lit once something differs.
+- **Presets** (`src/tutor/presets.ts`) set frequency, question types and depth at once. They leave the priority order, provider, model, session goal and full solutions alone. None is lit once something differs. They come first on the page ("How should Ponder ask?"), as three cards that each say what they set: the estimate, the question types and the depth, read from the preset's values.
   - **Gentle:** Low · Bugs and Depth · Use
   - **Balanced:** Medium · Bugs, Depth and Advice · Auto (exactly the defaults)
   - **Challenge me:** High · everything except Style · Internals

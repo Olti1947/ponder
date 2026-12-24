@@ -4,11 +4,11 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { KEY_VENDORS, KeyVendor, PROVIDERS } from '../../llm/vendors';
 import { FREQUENCY_PRESETS, normalizeBaseUrl, Preset, ProviderSetting, Timing } from '../../settings';
-import { allowedCategories, Category, CATEGORY_GROUPS, Group } from '../../tutor/categories';
-import { Depth, DEPTH_LABEL, DEPTHS } from '../../tutor/depth';
+import { allowedCategories, Category, CATEGORY_GROUPS, Group, GROUPS } from '../../tutor/categories';
+import { Depth, DEPTH_LABEL, DEPTHS, DepthSetting } from '../../tutor/depth';
 import { estimateLabel } from '../../tutor/estimate';
 import { SELF_LEVEL_LABEL } from '../../tutor/learnerProfile';
-import { currentPreset, PAGE_PRESET_LABEL, PAGE_PRESETS } from '../../tutor/presets';
+import { currentPreset, PAGE_PRESET_LABEL, PAGE_PRESETS, PagePreset, PRESET_VALUES } from '../../tutor/presets';
 import { MAX_GOAL_CHARS } from '../../tutor/sessionGoal';
 import { Pip } from '../Pip';
 import type { FromSettings, SettingsState } from './protocol';
@@ -59,7 +59,6 @@ const DEPTH_ABOUT: Readonly<Record<Depth, ReactNode>> = {
 
 export function Settings({ state, send }: { state: SettingsState; send: Send }) {
   const { settings, declared, goal } = state;
-  const preset = currentPreset(settings);
   return (
     <main className="set">
       <header className="sec top">
@@ -73,13 +72,9 @@ export function Settings({ state, send }: { state: SettingsState; send: Send }) 
             </button>
           </p>
         </div>
-        <Segments
-          label="Preset"
-          options={PAGE_PRESETS.map((p) => ({ value: p, label: PAGE_PRESET_LABEL[p] }))}
-          value={preset}
-          onPick={(p) => send({ type: 'preset', preset: p })}
-        />
       </header>
+
+      <Presets state={state} send={send} />
 
       <Frequency state={state} send={send} />
       <QuestionTypes state={state} send={send} />
@@ -116,6 +111,67 @@ export function Settings({ state, send }: { state: SettingsState; send: Send }) 
         .
       </p>
     </main>
+  );
+}
+
+const PRESET_ABOUT: Readonly<Record<PagePreset, string>> = {
+  gentle: 'A few questions on the basics, with plenty of quiet.',
+  balanced: 'A steady rhythm that adapts to you. A good start.',
+  challenge: 'More questions, on more topics, that dig deeper.',
+};
+
+const DEPTH_FACT: Readonly<Record<DepthSetting, string>> = {
+  auto: 'Goes deeper as you improve',
+  use: 'Asks what your code does',
+  reason: 'Asks why it works',
+  internals: 'Asks what happens underneath',
+};
+
+/** What a preset sets, read from its values so the card can't say something else. */
+const PRESET_FACTS = PAGE_PRESETS.map((id) => {
+  const { frequency, mutedCategories, depth } = PRESET_VALUES[id];
+  const groups = GROUPS.filter((g) => CATEGORY_GROUPS[g].some((c) => !mutedCategories.includes(c)));
+  return {
+    id,
+    facts: [estimateLabel(FREQUENCY_PRESETS[frequency]), groups.map((g) => GROUP_VIEW[g].name).join(', '), DEPTH_FACT[depth]],
+  };
+});
+
+function Presets({ state, send }: { state: SettingsState; send: Send }) {
+  const preset = currentPreset(state.settings);
+  return (
+    <section className="sec" aria-labelledby="set-presets">
+      <h2 className="lead" id="set-presets">
+        How should Ponder ask?
+      </h2>
+      <p className="sub">
+        {preset
+          ? 'Pick a style. It sets the frequency, question types and depth below, and you can still change each one.'
+          : 'You’re using your own mix. Picking a style replaces the frequency, question types and depth below.'}
+      </p>
+      <div className="presets" role="group" aria-labelledby="set-presets">
+        {PRESET_FACTS.map(({ id, facts }) => (
+          <button
+            key={id}
+            type="button"
+            className={`preset${id === preset ? ' on' : ''}`}
+            aria-pressed={id === preset}
+            onClick={() => send({ type: 'preset', preset: id })}
+          >
+            <span className="row">
+              <b>{PAGE_PRESET_LABEL[id]}</b>
+              {id === preset && <span className="chip on">✓ In use</span>}
+            </span>
+            <span>{PRESET_ABOUT[id]}</span>
+            <span className="facts sub">
+              {facts.map((f) => (
+                <span key={f}>{f}</span>
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

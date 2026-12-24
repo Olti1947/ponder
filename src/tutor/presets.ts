@@ -2,7 +2,7 @@
 // once. They leave alone what isn't about how Ponder asks: the priority order, the provider and
 // model, the session goal and full solutions. Pure: no `vscode`.
 
-import type { Frequency, PonderSettings } from '../settings';
+import type { PonderSettings, Preset } from '../settings';
 import { CATEGORIES, Category, DEFAULT_MUTED } from './categories';
 import type { DepthSetting } from './depth';
 
@@ -16,7 +16,7 @@ export const PAGE_PRESET_LABEL: Readonly<Record<PagePreset, string>> = {
 };
 
 export interface PresetValues {
-  frequency: Frequency;
+  frequency: Preset;
   mutedCategories: readonly Category[];
   depth: DepthSetting;
 }

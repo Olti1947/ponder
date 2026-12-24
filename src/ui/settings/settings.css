@@ -30,7 +30,6 @@ body {
 .set .top { border-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .set .pip { flex: none; }
 .set .title { flex: 1 1 220px; }
-.set .top .seg { flex: 0 1 270px; }
 .set h1 { margin: 0; font-size: 17px; font-weight: 700; }
 .set h2 {
   margin: 0 0 9px;
@@ -50,6 +49,20 @@ body {
 .set :is(button, input, select):focus-visible { outline: 2px solid var(--vscode-focusBorder, var(--accent)); outline-offset: 2px; }
 .set .link { padding: 0; border: 0; background: none; font-weight: 600; color: var(--vscode-textLink-foreground, var(--accent-text)); }
 .set .link:hover { text-decoration: underline; }
+
+/* The presets: first and largest, since for most people they are the only choice to make. */
+.set .lead { margin-bottom: 2px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; margin-top: 11px; }
+.set .preset {
+  display: flex; flex-direction: column; gap: 5px; padding: 13px 15px; text-align: left;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+}
+.set .preset:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.set .preset.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.preset .row { min-height: 22px; }
+.preset b { font-size: 15px; }
+.set .preset .chip { margin: 0; font-weight: 600; }
+.preset .facts { display: flex; flex-direction: column; gap: 2px; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--line); }
 
 /* .seg */
 .seg { display: flex; gap: 3px; padding: 3px; border-radius: 7px; background: var(--surface); border: 1px solid var(--line); }
@@ -122,6 +135,7 @@ body {
 
 @container page (max-width: 680px) {
   .set .three, .set .two { grid-template-columns: 1fr; gap: 16px; }
+  .presets { grid-template-columns: 1fr; }
   .cats { grid-template-columns: repeat(2, 1fr); }
 }
 @container page (max-width: 420px) {
