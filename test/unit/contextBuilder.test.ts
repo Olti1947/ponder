@@ -112,7 +112,7 @@ describe('buildContext: the prompt', () => {
   });
 
   it('lists the categories the model may use', () => {
-    expect(buildContext(input()).prompt).toContain('Allowed categories: bug, edge_case.');
+    expect(buildContext(input()).prompt).toContain('Allowed categories, in priority order: bug, edge_case.');
   });
 
   it('says when nothing changed (asked on demand), so the model looks at the focused lines', () => {
@@ -182,6 +182,17 @@ describe('buildContext: what Ponder knows about them', () => {
   it('comes after the code, so the code stays first', () => {
     const { prompt } = buildContext(input({ learner: { declared: 'advanced', weak: [], solid: [] } }));
     expect(prompt.indexOf('About them')).toBeGreaterThan(prompt.indexOf('</diff>'));
+  });
+});
+
+describe('buildContext: depth', () => {
+  it('leaves it out when Ponder has nothing to go on', () => {
+    expect(buildContext(input()).prompt).not.toContain('Depth:');
+  });
+
+  it('describes the chosen depth', () => {
+    expect(buildContext(input({ depth: 'use' })).prompt).toContain('Depth: use.');
+    expect(buildContext(input({ depth: 'internals' })).prompt).toContain('Depth: internals.');
   });
 });
 

@@ -9,6 +9,7 @@ import { FailureKind } from '../llm/requests';
 import { ProviderId } from '../llm/vendors';
 import { readSettings } from '../config';
 import { allowedCategories } from './categories';
+import { resolveDepth } from './depth';
 import { LearnerSummary } from './learnerProfile';
 import { DueConcept } from './repetition';
 import { Evaluation } from './exchange';
@@ -163,7 +164,8 @@ export class QuestionEngine {
   private async run(req: AnalyzeRequest, signal: AbortSignal, onStart: () => void): Promise<AnalyzeOutcome> {
     const name = vscode.workspace.asRelativePath(req.doc.uri);
     // Muted types are listed as not allowed in the prompt, and a reply using one is discarded.
-    const categories = allowedCategories(readSettings().mutedCategories);
+    const settings = readSettings();
+    const categories = allowedCategories(settings.mutedCategories, settings.categoryPriority);
     if (categories.length === 0) {
       this.log.info(`not asking about ${name}: every question type is muted (ponder.mutedCategories)`);
       return 'declined';
@@ -178,6 +180,7 @@ export class QuestionEngine {
     const due = this.due();
     // How many, never which: concepts are free text.
     if (due.length > 0) this.log.debug(`${due.length} ${due.length === 1 ? 'concept is' : 'concepts are'} due for another look`);
+    const learner = this.learner();
     const context = buildContext({
       path: name,
       languageId: req.doc.languageId,
@@ -189,7 +192,8 @@ export class QuestionEngine {
       another: req.another ? [...this.recent].reverse().find((q) => q.path === name) : undefined,
       categories,
       focus: req.focus,
-      learner: this.learner(),
+      learner,
+      depth: resolveDepth(settings.depth, learner),
       goal: this.goal(),
       revisit: due.map((d) => d.concept),
     });

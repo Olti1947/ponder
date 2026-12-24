@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FREQUENCY_PRESETS, frequencySync, modelFor, normalizeSettings, withMuted } from '../../src/settings';
+import { FREQUENCY_PRESETS, frequencySync, modelFor, normalizeSettings, presetFor, withMuted } from '../../src/settings';
 import { allowedCategories } from '../../src/tutor/categories';
 
 describe('normalizeSettings', () => {
@@ -14,6 +14,8 @@ describe('normalizeSettings', () => {
     excludeGlobs: ['.env*', '**/secrets/**'],
     allowFullSolutions: false,
     mutedCategories: ['performance', 'testing', 'style'],
+    categoryPriority: ['bugs', 'depth', 'performance', 'testing', 'advice', 'style'],
+    depth: 'auto',
   };
 
   it('uses defaults for missing or invalid values', () => {
@@ -42,6 +44,14 @@ describe('normalizeSettings', () => {
     expect(normalizeSettings({ compatibleBaseUrl: 'ftp://example.com' }).compatibleBaseUrl).toBe('');
     // No scheme: `new URL` would read "localhost:" as the protocol.
     expect(normalizeSettings({ compatibleBaseUrl: 'localhost:11434/v1' }).compatibleBaseUrl).toBe('');
+  });
+});
+
+describe('presetFor', () => {
+  it('names the preset only when all three values match', () => {
+    expect(presetFor({ ...FREQUENCY_PRESETS.high })).toBe('high');
+    expect(presetFor({ ...FREQUENCY_PRESETS.medium, cooldownMs: 6 * 60_000 })).toBeUndefined();
+    expect(presetFor({ ...FREQUENCY_PRESETS.medium, minChangedLines: 6 })).toBeUndefined();
   });
 });
 

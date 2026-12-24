@@ -7,6 +7,7 @@ import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tu
 import { CATEGORY_TOPIC } from '../../tutor/categories';
 import { SELF_LEVEL_LABEL, SelfLevel } from '../../tutor/learnerProfile';
 import { Pattern } from '../../tutor/patterns';
+import { Pip } from '../Pip';
 import { FromProgress, SummaryState } from './protocol';
 
 interface Props {
@@ -27,7 +28,9 @@ export function Progress({ stats, declared, patterns, summary, send }: Props) {
   return (
     <div className="progress">
       <header className="ph">
-        <span>🦉 Ponder · Your progress</span>
+        <span className="brand">
+          <Pip width={18} /> Ponder · Your progress
+        </span>
         {o.asked > 0 && <span>{`${plural(o.asked, 'question')} · ${plural(stats.weeks, 'week')}`}</span>}
       </header>
 

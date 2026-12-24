@@ -38,7 +38,7 @@ export function statusBarView(s: StatusBarState): StatusBarView {
     '[Switch provider](command:ponder.switchProvider)',
     '[Set API key](command:ponder.setApiKey)',
     '[Your progress](command:ponder.showProgress)',
-    '[Settings](command:workbench.action.openSettings?%22ponder%22)',
+    '[Settings](command:ponder.openSettings)',
   ].join(' · ');
 
   if (!s.enabled) {
