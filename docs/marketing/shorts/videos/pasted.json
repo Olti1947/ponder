@@ -1,0 +1,37 @@
+{
+  "id": "pasted",
+  "duration": 15,
+  "file": "users.js",
+  "language": "JavaScript",
+  "code": [
+    "async function loadUsers(ids) {",
+    "  const users = [];",
+    "  ids.forEach(async (id) => {",
+    "    users.push(await getUser(id));",
+    "  });",
+    "  return users;",
+    "}"
+  ],
+  "captions": [
+    { "start": 0, "end": 2, "text": "You pasted this.\nCan you *explain* it?" },
+    { "start": 2, "end": 3.5, "text": "Looks fine..." },
+    { "start": 4.5, "end": 8.5, "text": "Pip has\n*one question.*" },
+    { "start": 10.5, "end": 13, "text": "It's *empty.*\nforEach doesn't wait." }
+  ],
+  "pip": [
+    { "at": 0, "state": "idle" },
+    { "at": 3.5, "state": "think" },
+    { "at": 4.5, "state": "ask" },
+    { "at": 9.4, "state": "think" },
+    { "at": 10.5, "state": "idle" }
+  ],
+  "pasted": { "from": 1, "to": 7, "fade": [2, 3] },
+  "question": { "category": "prediction", "line": 6, "marker": 4.2, "open": 4.5, "text": "What's in `users` when line 6 runs?" },
+  "exchange": [
+    { "kind": "me", "type": [8.5, 9.3], "at": 9.4, "text": "all the users?" },
+    { "kind": "ai", "label": "Not quite", "at": 9.9, "text": "Does `forEach` wait for each `await`?" }
+  ],
+  "highlight": [{ "at": 10.5, "lines": [3, 6] }],
+  "endCard": { "at": 13, "status": "In development" },
+  "cover": { "text": "Can you explain\n*line 6?*" }
+}
