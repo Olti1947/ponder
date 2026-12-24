@@ -32,6 +32,6 @@
     { "kind": "ai", "label": "Not quite", "at": 9.9, "text": "Does `forEach` wait for each `await`?" }
   ],
   "highlight": [{ "at": 10.5, "lines": [3, 6] }],
-  "endCard": { "at": 13, "status": "In development" },
+  "endCard": { "at": 13, "status": "For VS Code" },
   "cover": { "text": "Can you explain\n*line 6?*" }
 }
