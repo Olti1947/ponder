@@ -3,7 +3,7 @@
 
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { KEY_VENDORS, KeyVendor, PROVIDERS } from '../../llm/vendors';
-import { FREQUENCY_PRESETS, normalizeBaseUrl, Preset, ProviderSetting, Timing } from '../../settings';
+import { FREQUENCY_PRESETS, normalizeBaseUrl, Preset, presetFor, ProviderSetting, Timing } from '../../settings';
 import { allowedCategories, Category, CATEGORY_GROUPS, Group, GROUPS } from '../../tutor/categories';
 import { Depth, DEPTH_LABEL, DEPTHS, DepthSetting } from '../../tutor/depth';
 import { estimateLabel } from '../../tutor/estimate';
@@ -188,24 +188,25 @@ function Presets({ state, send }: { state: SettingsState; send: Send }) {
 const FREQUENCIES: readonly Preset[] = ['low', 'medium', 'high'];
 const FREQUENCY_NAME: Readonly<Record<Preset, string>> = { low: 'Low', medium: 'Medium', high: 'High' };
 
-/** Where the "How often" knob sits for custom timings: at the preset with the closest gap. */
-function closestPreset(timing: Timing): Preset {
-  const off = (p: Preset) => Math.abs(FREQUENCY_PRESETS[p].cooldownMs - timing.cooldownMs);
-  return FREQUENCIES.reduce((best, p) => (off(p) < off(best) ? p : best));
-}
-
 function Frequency({ state, send }: { state: SettingsState; send: Send }) {
   const { frequency, timing, mutedCategories } = state.settings;
-  // While a slider moves, the estimate follows it; the setting is written when it is let go.
+  // While a slider moves, the estimate and "How often" follow it; the setting is written when it is let go.
   const [draft, setDraft] = useState<Partial<Timing>>({});
   useEffect(() => setDraft({}), [frequency, timing.pauseMs, timing.minChangedLines, timing.cooldownMs]);
-  const { pauseMs, minChangedLines, cooldownMs } = { ...timing, ...draft };
+  const now = { ...timing, ...draft };
+  const { pauseMs, minChangedLines, cooldownMs } = now;
   const estimate = useMemo(
     () => estimateLabel({ pauseMs, minChangedLines, cooldownMs }),
     [pauseMs, minChangedLines, cooldownMs],
   );
   const silent = allowedCategories(mutedCategories).length === 0;
-  const preset = frequency === 'custom' ? closestPreset(timing) : frequency;
+  const moving = Object.keys(draft).length > 0;
+  const preset = moving ? presetFor(now) : frequency === 'custom' ? undefined : frequency;
+  /** Sliding back to a preset's timing picks that preset again, instead of leaving it on Custom. */
+  const commit = (change: Partial<Timing>, msg: FromSettings) => {
+    const back = presetFor({ ...timing, ...change });
+    send(back ? { type: 'frequency', frequency: back } : msg);
+  };
   return (
     <section className="sec" aria-labelledby="set-frequency">
       <div className="sh">
@@ -213,17 +214,16 @@ function Frequency({ state, send }: { state: SettingsState; send: Send }) {
         <output className="estimate">{silent ? 'No questions: every type is off' : estimate}</output>
       </div>
       <div className="three">
-        <Slider
-          label="How often"
-          min={0}
-          max={2}
-          step={1}
-          value={FREQUENCIES.indexOf(preset)}
-          text={(v) => (frequency === 'custom' ? 'Custom' : FREQUENCY_NAME[FREQUENCIES[v]])}
-          ends={['Rarely', 'Often']}
-          onMove={(v) => setDraft(FREQUENCY_PRESETS[FREQUENCIES[v]])}
-          onCommit={(v) => send({ type: 'frequency', frequency: FREQUENCIES[v] })}
-        />
+        <div className="often">
+          <span className="sub">How often</span>
+          <Segments
+            label="How often"
+            options={FREQUENCIES.map((f) => ({ value: f, label: FREQUENCY_NAME[f] }))}
+            value={preset}
+            onPick={(f) => send({ type: 'frequency', frequency: f })}
+          />
+          <span className="sub">{preset ? 'Sets the wait and the gap' : <b>Custom: your own timing</b>}</span>
+        </div>
         <Slider
           label="Wait after I stop typing"
           min={3}
@@ -233,7 +233,7 @@ function Frequency({ state, send }: { state: SettingsState; send: Send }) {
           text={(v) => `${v} s`}
           ends={['3 s', '30 s']}
           onMove={(v) => setDraft({ pauseMs: v * 1000 })}
-          onCommit={(value) => send({ type: 'timing', key: 'pauseSeconds', value })}
+          onCommit={(value) => commit({ pauseMs: value * 1000 }, { type: 'timing', key: 'pauseSeconds', value })}
         />
         <Slider
           label="Minimum gap between questions"
@@ -244,17 +244,9 @@ function Frequency({ state, send }: { state: SettingsState; send: Send }) {
           text={(v) => `${v} min`}
           ends={['1 min', '15 min']}
           onMove={(v) => setDraft({ cooldownMs: v * 60_000 })}
-          onCommit={(value) => send({ type: 'timing', key: 'cooldownMinutes', value })}
+          onCommit={(value) => commit({ cooldownMs: value * 60_000 }, { type: 'timing', key: 'cooldownMinutes', value })}
         />
       </div>
-      {frequency === 'custom' && (
-        <p className="sub">
-          You set your own timing.{' '}
-          <button type="button" className="link" onClick={() => send({ type: 'frequency', frequency: 'medium' })}>
-            Go back to Medium
-          </button>
-        </p>
-      )}
     </section>
   );
 }

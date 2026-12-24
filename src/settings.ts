@@ -137,6 +137,9 @@ function customTiming(raw: RawTiming, fallback: Timing): Timing {
 const sameTiming = (a: Timing, b: Timing) =>
   a.pauseMs === b.pauseMs && a.minChangedLines === b.minChangedLines && a.cooldownMs === b.cooldownMs;
 
+/** The preset with exactly this timing, if any. */
+export const presetFor = (timing: Timing): Preset | undefined => PRESETS.find((p) => sameTiming(FREQUENCY_PRESETS[p], timing));
+
 /** A setting Ponder writes to keep frequency and timing in step; `undefined` removes it. */
 export interface SettingWrite {
   key: 'frequency' | TimingKey;

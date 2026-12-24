@@ -225,7 +225,7 @@ A visual settings page (`Ponder: Open Settings`, also opened from the status bar
   - **Gentle:** Low · Bugs and Depth · Use
   - **Balanced:** Medium · Bugs, Depth and Advice · Auto (exactly the defaults)
   - **Challenge me:** High · everything except Style · Internals
-- **Frequency:** main "how often" slider plus advanced sliders for pause length and minimum gap; show a live estimate ("≈ 3–5 questions / 30 min"). The estimate (`src/tutor/estimate.ts`) is the middle half of 200 simulated 30-minute sessions run through the real trigger policy, with an assumed typing rhythm and ask rate. It follows a slider while it moves; the setting is written once, when it is let go.
+- **Frequency:** "How often" as Low / Medium / High buttons, plus sliders for pause length and minimum gap. With the learner's own timing no button is lit and it says "Custom: your own timing"; any button goes back to that preset, and so does sliding back to its exact timing; show a live estimate ("≈ 3–5 questions / 30 min"). The estimate (`src/tutor/estimate.ts`) is the middle half of 200 simulated 30-minute sessions run through the real trigger policy, with an assumed typing rhythm and ask rate. It follows a slider while it moves; the setting is written once, when it is let go.
 - **Question types**, grouped into user-facing categories, each with an on/off toggle, sub-type chips (for groups with more than one type), and drag-to-reorder priority (or the arrow keys on ⠿), shown in the current priority order:
   - **Depth** — concepts, predict output, complexity
   - **Bugs** — bug spotting, edge cases, security
