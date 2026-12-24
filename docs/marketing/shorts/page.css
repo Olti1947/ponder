@@ -1,0 +1,54 @@
+/* 1080x1920. Phone apps cover the top 220 px, the bottom 400 px and the right 140 px: nothing important goes there. */
+@font-face { font-family: Inter; src: url(fonts/Inter.ttf); font-weight: 100 900; }
+html, body { margin: 0; height: auto; background: #111216 !important; }
+#stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #111216; font-family: Inter, sans-serif; color: #d6d8de; }
+#group { position: absolute; left: 0; right: 0; top: 0; }
+#caption { position: absolute; left: 60px; top: 232px; width: 730px; height: 160px; display: grid; align-content: center;
+  font-size: 66px; line-height: 78px; font-weight: 800; letter-spacing: -.025em; color: #f4f2ee; }
+#caption b { color: #e9964a; }
+#pip { position: absolute; left: 770px; top: 228px; width: 170px; height: 187px; z-index: 1; }
+.pip svg { width: 100%; height: 100%; overflow: visible; display: block; }
+/* Pip is unchanged, except the thinking dots: their dark grey is invisible on a dark background. */
+#pip .dots { fill: #f4f2ee; }
+
+.win { position: absolute; left: 60px; top: 404px; width: 880px; box-sizing: border-box; overflow: hidden;
+  background: #1e1f24; border: 2px solid #2a2c33; border-radius: 20px; box-shadow: 0 30px 70px -30px #000; }
+.titlebar { height: 54px; background: #17181c; display: flex; align-items: center; gap: 10px; padding: 0 20px; }
+.titlebar i { flex: none; width: 14px; height: 14px; border-radius: 50%; }
+.titlebar .tab { flex: none; width: auto; margin-left: 16px; align-self: flex-end; background: #1e1f24; color: #e7e8ec; font-size: 24px; padding: 6px 20px; border-radius: 10px 10px 0 0; }
+.win .code { margin: 0; padding: 14px 0; font: 37px/56px "Cascadia Mono", monospace; }
+.ln { white-space: pre; display: flex; background: rgba(79, 168, 156, calc(var(--selected, 0) * .3)); }
+.ln .g { flex: none; position: relative; width: 106px; padding-right: 26px; text-align: right; color: #6b7080; box-sizing: border-box; }
+.ln.hl { background: rgba(217, 130, 43, .13); }
+.ln.lit { background: rgba(217, 130, 43, .3); }
+.ln.hl .g, .ln.lit .g { color: #e9a55c; }
+.ln.hl .src { text-decoration: underline wavy #e9a55c 3px; text-underline-offset: 9px; text-decoration-skip-ink: none; }
+.owl { display: none; position: absolute; left: 8px; top: 11px; width: 34px; height: 34px; border-radius: 50%; background: #d9822b; color: #fff; font: 800 22px/34px Inter; text-align: center; }
+.ln.hl .owl { display: block; }
+.lens { height: 0; overflow: hidden; font: 500 25px/44px Inter; color: #e9a55c; padding-left: 106px; }
+.cursor { display: inline-block; width: 4px; height: 42px; background: #e8e9ed; vertical-align: -8px; margin-left: 3px; }
+.k { color: #c792ea; } .f { color: #82aaff; } .n { color: #f78c6c; } .s { color: #c3e88d; }
+
+.ghost { color: #7d8290; font-style: italic; }
+
+/* Two editors, one above the other, with Pip in the second. */
+.split #caption { width: 880px; }
+.split .win + .win { top: 670px; }
+.split .code { min-height: 196px; box-sizing: border-box; }
+.split #pip { left: auto; right: 0; top: auto; bottom: 0; width: 140px; height: 154px; }
+.split .label { margin-left: auto; font-size: 24px; font-weight: 700; color: #b4b9c4; }
+.split .label.asks { color: #e9964a; }
+
+/* The real panel, enlarged. The goal box and the buttons are hidden, so the text is readable on a phone. */
+#panel { position: absolute; left: 60px; top: 936px; width: 400px; height: 265px; transform-origin: 0 0; scale: 2.2; border-radius: 9px; overflow: hidden;
+  --vscode-font-size: 16px; --vscode-editor-font-family: "Cascadia Mono"; font-family: Inter, sans-serif; font-size: 16px; line-height: 1.4; }
+#panel .goal, #panel .actions, #panel .done { display: none; }
+.split #panel { top: 980px; width: 409px; height: 250px; scale: 2.15; }
+
+#end { position: absolute; inset: 0; z-index: 2; box-sizing: border-box; padding-bottom: 180px; background: #fbfaf7; color: #1b1d22; opacity: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+#endpip { width: 340px; height: 374px; }
+#end h1 { margin: 26px 0 0; font-size: 150px; line-height: 1.1; font-weight: 800; letter-spacing: -.04em; }
+#end .tag { margin: 16px 0 0; font-size: 62px; line-height: 76px; font-weight: 700; letter-spacing: -.02em; }
+#end .meta { margin: 48px 0 0; font-size: 38px; line-height: 58px; color: #5d6370; }
+#end .meta b { color: #a85a12; }
