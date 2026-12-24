@@ -216,7 +216,7 @@ export function activate(context: vscode.ExtensionContext): void {
       wasAnswering = now;
     }),
   );
-  const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'), goals);
+  const panel = new PanelView(context.extensionUri, shown, conversation, () => tracker.recordEngagement('opened the question in code'), goals, engine.onDidChangeThinking);
   panelView = panel;
   const progress = new ProgressView(context.extensionUri, results, selfLevel, engine);
   const settingsPage = new SettingsView(context.extensionUri, log, { apiKeys, goals, selfLevel, results, learner, availability });

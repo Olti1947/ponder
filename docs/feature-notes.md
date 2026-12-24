@@ -70,13 +70,21 @@ didn't) ask. Updated with every PR that adds such a feature.
 
 | Feature | How to use it | Status | Video |
 |---|---|---|---|
-| Open it | **Ponder: Open Settings**, or **Settings** in the status bar tooltip. Changes apply right away. | 🔄 #14 | ☐ |
-| Presets | **Gentle**, **Balanced** (the defaults) or **Challenge me** set how often, which types and how deep at once. Your model, goal and priority order stay as they are. | 🔄 #14 | ☐ |
-| Live estimate | Move a slider and "≈ 3–5 questions / 30 min" follows. It's an estimate from simulated sessions. | 🔄 #14 | ☐ |
-| Question types | Turn a group on or off, or pick single types with the chips. | 🔄 #14 | ☐ |
-| Priority | Drag ⠿ (or use the arrow keys on it). When several types fit your code, Ponder asks the first. | 🔄 #14 | ☐ |
-| Depth | **Use** asks what, **Reason** why, **Internals** what happens underneath. **Auto** starts from your level and goes deeper as your answers improve. | 🔄 #14 | ☐ |
-| Provider, model and keys | Pick a provider and model, and see which vendors have a saved key. Keys themselves stay in the OS keychain. | 🔄 #14 | ☐ |
+| Open it | **Ponder: Open Settings**, or **Settings** in the status bar tooltip. Changes apply right away. | ✅ | ☐ |
+| Presets | **Gentle**, **Balanced** (the defaults) or **Challenge me** set how often, which types and how deep at once. Your model, goal and priority order stay as they are. | ✅ | ☐ |
+| Live estimate | Move a slider and "≈ 3–5 questions / 30 min" follows. It's an estimate from simulated sessions. | ✅ | ☐ |
+| Question types | Turn a group on or off, or pick single types with the chips. | ✅ | ☐ |
+| Priority | Drag ⠿ (or use the arrow keys on it). When several types fit your code, Ponder asks the first. | ✅ | ☐ |
+| Depth | **Use** asks what, **Reason** why, **Internals** what happens underneath. **Auto** starts from your level and goes deeper as your answers improve. | ✅ | ☐ |
+| Provider, model and keys | Pick a provider and model, and see which vendors have a saved key. Keys themselves stay in the OS keychain. | ✅ | ☐ |
+
+## Pip, the owl
+
+| Feature | How to use it | Status | Video |
+|---|---|---|---|
+| Pip shows what Ponder is doing | At the top of the side panel: watching, thinking, asking, holding a hint, or asleep while Ponder is off. | 🔄 #15 | ☐ |
+| Pip reacts to your answers | Next to each verdict, once: a hop for ✓ Correct, a lightbulb for Partly right, a tilted head for Not quite. | 🔄 #15 | ☐ |
+| Quieter, or gone | **Pip, the owl** on the settings page: Animated, Static or Off. It also stops moving if your system or VS Code asks for less motion. | 🔄 #15 | ☐ |
 
 ## What counts as "your change"
 
@@ -127,7 +135,7 @@ didn't) ask. Updated with every PR that adds such a feature.
 | Session summary | **Ponder: Summarize session**, or **Summarize this session** in the panel after a question: what came up, how it went and what to review. It costs no model call. Reloading VS Code starts a new session. | ✅ | ☐ |
 | Export your session | **Export as Markdown** in the summary opens it as a new file you can read, then save. It never holds your code or answers. | ✅ | ☐ |
 | It comes back | A concept you got wrong comes back in a later week, when your code touches it: after 1, 2, 4 and then 8 weeks while you keep getting it right. A miss starts over. No extra questions: Ponder just prefers it. | ✅ | ☐ |
-| Rate a question | **👍 / 👎** under Ponder's question in the panel says whether it was useful. Click the other thumb to change it, the same one to take it back. The session summary shows how many you found useful. | 🔄 #13 | ☐ |
+| Rate a question | **👍 / 👎** under Ponder's question in the panel says whether it was useful. Click the other thumb to change it, the same one to take it back. The session summary shows how many you found useful. | ✅ | ☐ |
 | Session goal | Type what you're working on in the **Session goal** box at the top of the panel (or run **Ponder: Set session goal**). Ponder asks more about it when your code gives a chance. It stays until you change or clear it, per project. | ✅ | ☐ |
 | "I disagree" | Mark an assessment you think is wrong. | 🕒 step 5 | ☐ |
 | Sharing with a teacher | Join a class to share your results and a summary, never answers or code. Stop sharing any time. | 🕒 later | ☐ |

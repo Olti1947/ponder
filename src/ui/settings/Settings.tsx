@@ -10,7 +10,8 @@ import { estimateLabel } from '../../tutor/estimate';
 import { SELF_LEVEL_LABEL } from '../../tutor/learnerProfile';
 import { currentPreset, PAGE_PRESET_LABEL, PAGE_PRESETS, PagePreset, PRESET_VALUES } from '../../tutor/presets';
 import { MAX_GOAL_CHARS } from '../../tutor/sessionGoal';
-import { Pip } from '../Pip';
+import { Pip } from '../pip/Pip';
+import { Mascot, MASCOTS } from '../pip/pipState';
 import type { FromSettings, SettingsState } from './protocol';
 
 type Send = (msg: FromSettings) => void;
@@ -67,12 +68,19 @@ const DEPTH_ABOUT: Readonly<Record<Depth, { asks: ReactNode; example: string }>>
   },
 };
 
+const MASCOT_LABEL: Readonly<Record<Mascot, string>> = { animated: 'Animated', static: 'Static', off: 'Off' };
+const MASCOT_ABOUT: Readonly<Record<Mascot, string>> = {
+  animated: 'Reacts in the side panel, for a moment at a time.',
+  static: 'Changes pose in the side panel, without moving.',
+  off: 'Hidden everywhere.',
+};
+
 export function Settings({ state, send }: { state: SettingsState; send: Send }) {
   const { settings, declared, goal } = state;
   return (
     <main className="set">
       <header className="sec top">
-        <Pip width={40} />
+        {settings.mascot !== 'off' && <Pip width={40} />}
         <div className="title">
           <h1>Ponder Settings</h1>
           <p className="sub">
@@ -94,7 +102,7 @@ export function Settings({ state, send }: { state: SettingsState; send: Send }) 
         <Model state={state} send={send} />
       </div>
 
-      <div className="sec two">
+      <div className="sec three">
         <section aria-labelledby="set-hints">
           <h2 id="set-hints">⑤ Hints</h2>
           <div className="row">
@@ -111,6 +119,16 @@ export function Settings({ state, send }: { state: SettingsState; send: Send }) 
             maxLength={MAX_GOAL_CHARS}
             onCommit={(text) => send({ type: 'goal', goal: text })}
           />
+        </section>
+        <section aria-labelledby="set-pip">
+          <h2 id="set-pip">Pip, the owl</h2>
+          <Segments
+            label="Pip, the owl"
+            options={MASCOTS.map((m) => ({ value: m, label: MASCOT_LABEL[m] }))}
+            value={settings.mascot}
+            onPick={(m) => send({ type: 'mascot', mascot: m })}
+          />
+          <p className="sub about">{MASCOT_ABOUT[settings.mascot]}</p>
         </section>
       </div>
       <p className="sec sub">

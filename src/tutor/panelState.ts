@@ -2,6 +2,7 @@
 
 import { Question } from '../llm/prompts';
 import { PanelMessage, PanelState, PanelStatus } from '../ui/panel/protocol';
+import { VERDICT_PIP } from '../ui/pip/pipState';
 import { CATEGORY_LABEL, stopAskingLabel } from './categories';
 import { Exchange, hintsRemaining, Turn } from './exchange';
 
@@ -32,7 +33,7 @@ function message(turn: Turn): PanelMessage {
     case 'verdict': {
       const { correct, feedback, followUp } = turn.evaluation;
       const text = followUp ? `${feedback} ${followUp}` : feedback;
-      return { kind: correct === 'yes' ? 'ok' : correct === 'partly' ? 'partly' : 'ai', label: VERDICT_LABEL[correct], text };
+      return { kind: correct === 'yes' ? 'ok' : correct === 'partly' ? 'partly' : 'ai', label: VERDICT_LABEL[correct], text, pip: VERDICT_PIP[correct] };
     }
   }
 }

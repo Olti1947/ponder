@@ -1,0 +1,48 @@
+/* Pip's animations: the keyframes and speeds of design/pip-animation.html, unless noted. CLAUDE.md
+   wants every animation under 1 second, so each plays once and Pip holds the pose. Two run on:
+   a short blink every 4 s, and the thinking dots, for as long as the model works.
+   Left out, since they never end: swaying, looking around, breathing and the drifting Zzz. */
+.pip { flex: none; overflow: visible; }
+
+/* The design has these on white; near-black dots would vanish on a dark theme. */
+.pip .dots, .pip .zzz { fill: var(--vscode-descriptionForeground, #5d6370); }
+
+/* "The bulb gets brighter at hint 2 and hint 3." */
+.pip.bright-2 .bulb { filter: drop-shadow(0 0 7px #ffe28a); }
+.pip.bright-3 .bulb { filter: drop-shadow(0 0 7px #ffe28a) drop-shadow(0 0 16px #ffe28a); }
+
+.pip.move .owlbody { transform-box: fill-box; transform-origin: 50% 100%; }
+.pip.move.blinks .eyes { transform-box: fill-box; transform-origin: center; animation: pip-blink 4s infinite; }
+
+.pip.move.ask .owlbody { animation: pip-tilt .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+.pip.move .qbubble { transform-box: fill-box; transform-origin: 0 100%; animation: pip-pop .45s .15s cubic-bezier(.3, 1.7, .5, 1) both; }
+
+.pip.move .dots circle { animation: pip-dot 1.2s infinite; }
+.pip.move .dots circle:nth-child(2) { animation-delay: .2s; }
+.pip.move .dots circle:nth-child(3) { animation-delay: .4s; }
+
+/* 1.6 s and endless in the design: one flicker, at twice the speed. */
+.pip.move .bulb { animation: pip-flick .8s 1; }
+
+/* Twice, with four flaps, in the design (1.2 s): one hop with two flaps. */
+.pip.move.yay .owlbody { animation: pip-hop .6s ease-out 1; }
+.pip.move.yay :is(.wingL, .wingR) { transform-box: fill-box; }
+.pip.move.yay .wingL { transform-origin: 100% 100%; animation: pip-flap-l .3s 2 alternate; }
+.pip.move.yay .wingR { transform-origin: 0 100%; animation: pip-flap-r .3s 2 alternate; }
+.pip.move .spark path { transform-box: fill-box; transform-origin: center; animation: pip-twinkle .8s 1; }
+
+@keyframes pip-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes pip-tilt { from { transform: rotate(0); } to { transform: rotate(-8deg); } }
+@keyframes pip-pop { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes pip-dot { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+@keyframes pip-flick { 0%, 100% { opacity: 1; } 45% { opacity: .55; } 50% { opacity: 1; } 55% { opacity: .7; } }
+@keyframes pip-hop { 30% { transform: translateY(-22px); } 60% { transform: translateY(0) scaleY(.94); } }
+@keyframes pip-flap-l { to { transform: rotate(18deg); } }
+@keyframes pip-flap-r { to { transform: rotate(-18deg); } }
+@keyframes pip-twinkle { from { transform: scale(.6); opacity: .4; } to { transform: scale(1.15); opacity: 1; } }
+
+/* The system's setting, and VS Code's own (workbench.reduceMotion). */
+@media (prefers-reduced-motion: reduce) {
+  .pip.move, .pip.move * { animation: none !important; }
+}
+.vscode-reduce-motion .pip.move, .vscode-reduce-motion .pip.move * { animation: none !important; }

@@ -207,6 +207,7 @@ ponder.mutedCategories: string[] (category IDs from §4; default ["performance",
 ponder.categoryPriority: string[] (group IDs, first = asked first; default ["bugs", "depth", "performance", "testing", "advice", "style"]; missing groups come last)
 ponder.depth: "auto" | "use" | "reason" | "internals" (default "auto")
 ponder.allowFullSolutions: boolean (default false)
+ponder.mascot: "animated" | "static" | "off" (default "animated")
 ponder.excludeGlobs: string[] (default [".env*", "**/secrets/**"])
 ponder.provider: "auto" | "copilot" | "anthropic" | "openai" | "gemini" | "deepseek" | "openaiCompatible" (default "auto")
 ponder.models: { [provider]: string } (model per provider; missing = provider default)
@@ -217,7 +218,7 @@ ponder.languages: string[] (empty = all)
 
 ## 10b. Settings page (webview)
 
-**Built** (`src/ui/settingsView.ts`, `src/ui/settings/`), except the framework deep-dive section (#16) and Pip (#15), which arrive with those features.
+**Built** (`src/ui/settingsView.ts`, `src/ui/settings/`), except the framework deep-dive section, which arrives with that feature (#16).
 
 A visual settings page (`Ponder: Open Settings`, also opened from the status bar) that reads and writes the settings above. No JSON editing needed.
 
@@ -234,7 +235,7 @@ A visual settings page (`Ponder: Open Settings`, also opened from the status bar
 - **Depth level:** Use / Reason / Internals, with an "Auto" toggle that goes deeper as answers improve (§6).
 - **Model:** provider with its status, model (Copilot's as a list), endpoint for a custom provider, and which vendors have a saved key. The page never sees a key: **Set a key** and **Remove a key** run the commands. It opens at once and shows "checking…" until Copilot and the keychain answer.
 - **Framework deep-dive:** toggle, detected frameworks as chips, focus topics.
-- **Hints:** show the fix after the last answer (`ponder.allowFullSolutions`, off by default). **Session goal** text field. **Pip mascot:** Animated / Static / Off.
+- **Hints:** show the fix after the last answer (`ponder.allowFullSolutions`, off by default). **Session goal** text field. **Pip, the owl:** Animated / Static / Off (`ponder.mascot`, §10d); presets leave it alone.
 
 ## 10c. Framework deep-dive mode
 
@@ -246,6 +247,26 @@ Checks whether the user understands the concepts a framework hides, not just whe
 4. **Track** per-framework concept mastery in the learner profile; show it in the session summary.
 
 Launch frameworks: React, Next.js, Spring Boot, Express, Django, React Native. Build after the MVP (Phase 2).
+
+## 10d. Pip, the owl
+
+**Built** (`src/ui/pip/`): the drawings of `design/owl.py`, unchanged (a test compares every state), with the animations of `design/pip-animation.html`. Inline SVG and CSS, no libraries.
+
+| State | At the top of the side panel, when | Next to a verdict |
+|---|---|---|
+| Watching | nothing else applies, also after a verdict | |
+| Thinking | the model decides whether to ask, or checks an answer | |
+| Asking | a new question waits for its first answer | Not quite |
+| Giving a hint | the last message is a hint; the bulb glows brighter at hints 2 and 3 | Partly right |
+| Celebrating | | ✓ Correct |
+| Snoozing | Ponder is off | |
+
+- **Under a second:** every animation plays once and Pip holds the pose. Only a short blink (every 4 s) and the thinking dots (while the model works) go on. The design's endless loops are left out (sway, look, breathe, drifting Zzz) or played once: one hop with two flaps, one bulb flicker at twice the speed.
+- **A reaction plays when its verdict arrives**, not again when the panel is reopened; earlier ones stay still.
+- **Less motion:** nothing moves with `prefers-reduced-motion` or VS Code's `workbench.reduceMotion`, or with Static. Off hides Pip in the panel, the progress tab and the settings page.
+- **Colours** are the design's, except the thinking dots and the Zzz, which take the theme's grey: near-black dots vanish on a dark theme.
+- Pip is decorative: everything it shows is also said in words, and screen readers skip it.
+- The status bar and the margin keep 🦉 and "?": the status bar can't show a colour drawing, and "?" reads better at that size.
 
 ## 11. Architecture
 

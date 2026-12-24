@@ -23,9 +23,9 @@ export function settingsState({ settings, availability, copilotModels, learner, 
   const a = availability ?? UNKNOWN;
   const choices = providerChoices(settings.provider, a);
   const active = resolveProvider(settings.provider, a);
-  const { frequency, timing, mutedCategories, categoryPriority, depth, allowFullSolutions, provider, models, compatibleBaseUrl } = settings;
+  const { frequency, timing, mutedCategories, categoryPriority, depth, allowFullSolutions, mascot, provider, models, compatibleBaseUrl } = settings;
   return {
-    settings: { frequency, timing, mutedCategories, categoryPriority, depth, allowFullSolutions, provider, models, compatibleBaseUrl },
+    settings: { frequency, timing, mutedCategories, categoryPriority, depth, allowFullSolutions, mascot, provider, models, compatibleBaseUrl },
     autoDepth: resolveDepth('auto', learner),
     declared,
     goal,

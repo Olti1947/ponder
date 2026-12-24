@@ -2,6 +2,7 @@
 // Pure: shared by the extension (Node) and the panel (browser); no `vscode`, no React.
 
 import type { SessionSummary } from '../../tutor/sessionSummary';
+import type { Mascot, PipState } from '../pip/pipState';
 
 /** One message in the panel's conversation (design/mockups.html `.msg.ai/.me/.hint/.ok`). */
 export interface PanelMessage {
@@ -11,6 +12,8 @@ export interface PanelMessage {
   text: string;
   /** Links to open in the browser ("Worth reviewing"); built by Ponder, never by the model. */
   links?: { label: string; url: string }[];
+  /** A verdict: Pip's reaction next to it. */
+  pip?: PipState;
 }
 
 /** Whether Ponder can ask right now, so the panel's advice fits (SPEC §9). */
@@ -30,6 +33,10 @@ export interface PanelState {
   canAnswer: boolean;
   /** An answer is being checked: the answer box and Hint wait. */
   checking: boolean;
+  /** Ponder is deciding whether to ask: Pip thinks. */
+  thinking?: boolean;
+  /** `ponder.mascot`; animated when missing. */
+  mascot?: Mascot;
   /** Hints still to come; Hint is greyed out at 0. */
   hintsLeft: number;
   /** "I disagree" with the latest assessment: offered, or already marked. */

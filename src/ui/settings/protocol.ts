@@ -8,6 +8,7 @@ import { CATEGORIES, Category, CATEGORY_GROUPS, Group, GROUPS } from '../../tuto
 import { Depth, DEPTHS, DepthSetting } from '../../tutor/depth';
 import type { SelfLevel } from '../../tutor/learnerProfile';
 import { PAGE_PRESETS, PagePreset, PRESET_VALUES } from '../../tutor/presets';
+import { Mascot, MASCOTS } from '../pip/pipState';
 
 /** The settings the page shows and changes. */
 export type PageSettings = Pick<
@@ -18,6 +19,7 @@ export type PageSettings = Pick<
   | 'categoryPriority'
   | 'depth'
   | 'allowFullSolutions'
+  | 'mascot'
   | 'provider'
   | 'models'
   | 'compatibleBaseUrl'
@@ -57,6 +59,7 @@ export type FromSettings =
   | { type: 'priority'; order: Group[] }
   | { type: 'depth'; depth: DepthSetting }
   | { type: 'fullSolutions'; on: boolean }
+  | { type: 'mascot'; mascot: Mascot }
   | { type: 'goal'; goal: string }
   | { type: 'provider'; provider: ProviderSetting }
   /** An empty model means the provider's default. */
@@ -85,7 +88,7 @@ const text = (v: unknown, max: number): v is string => typeof v === 'string' && 
 export function parseFromSettings(raw: unknown): FromSettings | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const m = raw as Record<string, unknown>;
-  const { type, preset, frequency, key, value, category, group, on, order, depth, goal, provider, model, url } = m;
+  const { type, preset, frequency, key, value, category, group, on, order, depth, goal, provider, model, url, mascot } = m;
   switch (type) {
     case 'ready':
     case 'setApiKey':
@@ -114,6 +117,8 @@ export function parseFromSettings(raw: unknown): FromSettings | undefined {
       return oneOf<DepthSetting>(['auto', ...DEPTHS], depth) ? { type, depth } : undefined;
     case 'fullSolutions':
       return typeof on === 'boolean' ? { type, on } : undefined;
+    case 'mascot':
+      return oneOf(MASCOTS, mascot) ? { type, mascot } : undefined;
     case 'goal':
       return text(goal, MAX_TEXT) ? { type, goal } : undefined;
     case 'provider':
@@ -168,6 +173,8 @@ export function writesFor(msg: FromSettings, now: { mutedCategories: readonly Ca
       return [{ key: 'depth', value: msg.depth }];
     case 'fullSolutions':
       return [{ key: 'allowFullSolutions', value: msg.on }];
+    case 'mascot':
+      return [{ key: 'mascot', value: msg.mascot }];
     case 'provider':
       return [{ key: 'provider', value: msg.provider }];
     case 'model': {

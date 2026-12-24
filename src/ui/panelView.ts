@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { readSettings, SECTION } from '../config';
 import { Conversation } from '../tutor/conversation';
 import { panelState } from '../tutor/panelState';
 import { GoalStore } from '../tutor/goalStore';
@@ -32,6 +33,8 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
   /** The learner opened the session summary; it stays, up to date, until they go back. */
   private showingSummary = false;
   private status: PanelStatus = { kind: 'ready' };
+  /** The model is deciding whether to ask. */
+  private thinking = false;
   /** × was clicked while a question waits: where to close once the learner agrees to dismiss it. */
   private closing?: PanelLocation;
   /**
@@ -48,8 +51,16 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
     /** The learner opened the question's code: counts as engagement (resets the dismissal streak). */
     private readonly onEngage: () => void,
     private readonly goals: GoalStore,
+    onDidChangeThinking: vscode.Event<boolean>,
   ) {
     this.disposables = [
+      onDidChangeThinking((thinking) => {
+        this.thinking = thinking;
+        this.update();
+      }),
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration(`${SECTION}.mascot`)) this.update();
+      }),
       goals.onDidChange(() => this.update()),
       vscode.window.registerWebviewViewProvider(PanelView.viewId, this),
       // The conversation follows the presenter's question, so this fires for both.
@@ -255,6 +266,8 @@ export class PanelView implements vscode.WebviewViewProvider, vscode.Disposable 
       type: 'state',
       state: {
         ...panelState(this.conversation.view, this.conversation.session?.startedAt, this.status),
+        mascot: readSettings().mascot,
+        ...(this.thinking ? { thinking: true } : {}),
         ...(this.closing ? { confirmingClose: true } : {}),
         ...(summary ? { canSummarize: true } : {}),
         ...(this.goals.get() ? { goal: this.goals.get() } : {}),

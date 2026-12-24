@@ -1,6 +1,7 @@
 // Dev page: the real panel components with mock data (npm run panel:dev).
 // The conversation is the one in design/mockups.html, to compare the two side by side.
 
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Panel } from '../src/ui/panel/Panel';
 import { PanelState } from '../src/ui/panel/protocol';
@@ -27,6 +28,7 @@ const conversation: PanelState = {
     { kind: 'me', text: 'It returns 0 because total is 0?' },
     {
       kind: 'partly',
+      pip: 'hint',
       label: 'Partly right',
       text: "You're right that `total` stays 0. Now trace line 5: what is `len(nums)`, and what does that division do in Python?",
     },
@@ -34,6 +36,7 @@ const conversation: PanelState = {
     { kind: 'me', text: 'Oh, ZeroDivisionError!' },
     {
       kind: 'ok',
+      pip: 'yay',
       label: '✓ Correct',
       text: "Exactly. How should `average([])` behave instead? Return 0, return `None`, or raise a clearer error? That's your call as the designer.",
     },
@@ -73,11 +76,11 @@ const outOfAnswers: PanelState = {
   messages: [
     { kind: 'ai', label: 'Bug · line 1', text: 'What happens to `roster` when you call `add_student` a second time without passing a list?' },
     { kind: 'me', text: "I don't know" },
-    { kind: 'ai', label: 'Not quite', text: "It's fine not to know. Press Hint for a nudge, or try this: what does `add_student(\"Ben\")` return right after `add_student(\"Ana\")`?" },
+    { kind: 'ai', pip: 'ask', label: 'Not quite', text: "It's fine not to know. Press Hint for a nudge, or try this: what does `add_student(\"Ben\")` return right after `add_student(\"Ana\")`?" },
     { kind: 'me', text: 'A new list with Ben?' },
-    { kind: 'ai', label: 'Not quite', text: 'Not quite: both calls share something. When is `roster=[]` evaluated?' },
+    { kind: 'ai', pip: 'ask', label: 'Not quite', text: 'Not quite: both calls share something. When is `roster=[]` evaluated?' },
     { kind: 'me', text: 'Every time the function runs?' },
-    { kind: 'partly', label: 'Partly right', text: "You're close: the default is the issue, but it's created once, not on every call." },
+    { kind: 'partly', pip: 'hint', label: 'Partly right', text: "You're close: the default is the issue, but it's created once, not on every call." },
     {
       kind: 'review',
       label: '📚 Worth reviewing',
@@ -93,6 +96,7 @@ const outOfAnswers: PanelState = {
 const confirmingClose: PanelState = { ...partly, confirmingClose: true };
 const summaryEmpty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [], summary: 'empty' };
 const empty: PanelState = { status: { kind: 'ready' }, hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0, messages: [] };
+const thinking: PanelState = { ...empty, thinking: true };
 const off: PanelState = { ...empty, status: { kind: 'off' } };
 const setup: PanelState = {
   ...empty,
@@ -148,6 +152,29 @@ const summaryEdge: PanelState = {
   },
 };
 
+/** A whole exchange, one step at a time, to see Pip react. */
+const play: PanelState[] = [
+  empty,
+  thinking,
+  questionOnly,
+  checking,
+  { ...partly, messages: conversation.messages.slice(0, 3) },
+  partly,
+  { ...hintsUsed, hintsLeft: 1, dispute: 'offer', messages: hintsUsed.messages.slice(0, 5) },
+  { ...hintsUsed, dispute: 'offer' },
+  { ...hintsUsed, dispute: undefined, checking: true, messages: [...hintsUsed.messages, conversation.messages[4]] },
+  { ...conversation, messages: [...hintsUsed.messages, ...conversation.messages.slice(4)] },
+  off,
+];
+function Play({ mascot }: { mascot?: PanelState['mascot'] }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => (n + 1) % play.length), 2_500);
+    return () => clearInterval(t);
+  }, []);
+  return <Panel state={{ ...play[i], mascot }} now={Date.now()} send={log} />;
+}
+
 const log = (m: unknown) => console.log('[panel → extension]', m);
 const views: [string, PanelState][] = [
   ['No question, no goal', empty],
@@ -164,12 +191,23 @@ const views: [string, PanelState][] = [
   ['Not checked', failed],
   ['Close: confirm', confirmingClose],
   ['No question', empty],
+  ['Thinking', thinking],
   ['Ponder off', off],
+  ['Mascot: static', { ...conversation, mascot: 'static' }],
+  ['Mascot: off', { ...conversation, mascot: 'off' }],
   ['Needs a model', setup],
 ];
 
 createRoot(document.getElementById('root')!).render(
   <div className="dev">
+    {(['dark', 'light'] as const).map((theme) => (
+      <figure key={`play-${theme}`}>
+        <figcaption>Playing · {theme}</figcaption>
+        <div className={`frame theme-${theme}`}>
+          <Play />
+        </div>
+      </figure>
+    ))}
     {(['dark', 'light'] as const).flatMap((theme) =>
       views.map(([name, state]) => (
         <figure key={theme + name}>

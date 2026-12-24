@@ -15,7 +15,8 @@ declare function acquireVsCodeApi(): VsCodeApi;
 const vscode = acquireVsCodeApi();
 const root = createRoot(document.getElementById('root')!);
 // Shown again at once when the view is hidden and shown, before the extension answers.
-const EMPTY: PanelState = { status: { kind: 'ready' }, messages: [], hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0 };
+// No Pip until the extension has said whether to show it.
+const EMPTY: PanelState = { mascot: 'off', status: { kind: 'ready' }, messages: [], hasQuestion: false, canAnswer: false, checking: false, hintsLeft: 0 };
 // A state saved by an older version may lack newer fields: the defaults fill them in.
 let state: PanelState = { ...EMPTY, ...vscode.getState() };
 

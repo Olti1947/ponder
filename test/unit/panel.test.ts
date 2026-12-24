@@ -48,12 +48,12 @@ describe('panelState', () => {
     ex = evaluated(answer(ex, 'It raises')!, { correct: 'yes', feedback: 'Exactly.' });
     expect(panelState(open(ex), 0).messages.slice(1)).toEqual([
       { kind: 'me', text: 'It returns 0?' },
-      { kind: 'partly', label: 'Partly right', text: 'Half right. What is `len(nums)`?' },
+      { kind: 'partly', pip: 'hint', label: 'Partly right', text: 'Half right. What is `len(nums)`?' },
       { kind: 'hint', label: 'Hint 1 of 3', text: 'a' },
       { kind: 'me', text: 'ZeroDivisionError' },
-      { kind: 'ai', label: 'Not quite', text: 'Not that.' },
+      { kind: 'ai', pip: 'ask', label: 'Not quite', text: 'Not that.' },
       { kind: 'me', text: 'It raises' },
-      { kind: 'ok', label: '✓ Correct', text: 'Exactly.' },
+      { kind: 'ok', pip: 'yay', label: '✓ Correct', text: 'Exactly.' },
     ]);
   });
 

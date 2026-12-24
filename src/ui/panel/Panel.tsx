@@ -1,8 +1,9 @@
 // The side panel (design/mockups.html `.panel`). Rendered in VS Code's webview and, with mock
 // data, in the dev page (`npm run panel:dev`). It never takes focus by itself.
 
-import { KeyboardEvent, RefObject, useLayoutEffect, useRef, useState } from 'react';
-import { Pip } from '../Pip';
+import { KeyboardEvent, RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Pip } from '../pip/Pip';
+import { Mascot, panelPip, PipState } from '../pip/pipState';
 import { GoalBar } from './GoalBar';
 import { SessionSummaryView } from './SessionSummaryView';
 import { FromPanel, MAX_ANSWER_CHARS, PanelMessage, PanelState, PanelStatus, sessionLabel, splitInlineCode } from './protocol';
@@ -20,12 +21,20 @@ export function Panel({ state, now, send }: Props) {
     const el = thread.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [state.messages.length, state.checking, state.dispute, state.summary === undefined]);
+  const mascot = state.mascot ?? 'animated';
+  // How many messages were already on screen: Pip reacts to a new verdict, not again when the
+  // panel or the conversation comes back.
+  const seen = useRef(state.messages.length);
+  useEffect(() => {
+    seen.current = state.messages.length;
+  }, [state.messages.length]);
+  const pip = panelPip(state);
   return (
     <div className="ponder">
-      <header className="ph">
-        <span className="brand">
-          <Pip width={18} /> Ponder
-        </span>
+      <header className={mascot === 'off' ? 'ph' : 'ph with-pip'}>
+        {/* A new key plays the new state's animation, also from one hint to the next. */}
+        {mascot !== 'off' && <Pip key={`${pip.state}-${state.messages.length}`} width={44} {...pip} move={mascot === 'animated'} blinks />}
+        <span>Ponder</span>
         <span>{sessionLabel(state.sessionStartedAt, now)}</span>
       </header>
 
@@ -34,21 +43,37 @@ export function Panel({ state, now, send }: Props) {
       {state.summary ? (
         <SessionSummaryView summary={state.summary} hasQuestion={state.hasQuestion} send={send} />
       ) : (
-        <Conversation state={state} thread={thread} send={send} />
+        <Conversation state={state} mascot={mascot} seen={seen} thread={thread} send={send} />
       )}
     </div>
   );
 }
 
+interface ConversationProps {
+  state: PanelState;
+  mascot: Mascot;
+  /** Messages already on screen before this update. */
+  seen: RefObject<number>;
+  thread: RefObject<HTMLDivElement | null>;
+  send: (msg: FromPanel) => void;
+}
+
 /** The current question and its exchange, or what to do when there is none. */
-function Conversation({ state, thread, send }: { state: PanelState; thread: RefObject<HTMLDivElement | null>; send: (msg: FromPanel) => void }) {
+function Conversation({ state, mascot, seen, thread, send }: ConversationProps) {
   return (
     <>
       {state.messages.length > 0 ? (
         <div className="thread" ref={thread} role="log" aria-live="polite" aria-label="Ponder's question">
           {state.messages.map((m, i) => (
             <div key={i} className="msg-wrap">
-              <Message message={m} send={send} />
+              {m.pip && mascot !== 'off' ? (
+                <div className="reaction">
+                  <Reaction state={m.pip} isNew={mascot === 'animated' && i === state.messages.length - 1 && i >= seen.current} />
+                  <Message message={m} send={send} />
+                </div>
+              ) : (
+                <Message message={m} send={send} />
+              )}
               {i === 0 && state.canRate && <RateLine rating={state.rating} send={send} />}
             </div>
           ))}
@@ -132,6 +157,13 @@ function Conversation({ state, thread, send }: { state: PanelState; thread: RefO
       {state.canAnswer && <AnswerBox send={send} checking={state.checking} />}
     </>
   );
+}
+
+/** Pip next to a verdict: plays once when it arrives, then holds the pose. */
+function Reaction({ state, isNew }: { state: PipState; isNew: boolean }) {
+  // Decided when the verdict appears, so a later message doesn't cut the animation short.
+  const [move] = useState(isNew);
+  return <Pip width={44} state={state} move={move} />;
 }
 
 /** 👍 / 👎 under Ponder's question: optional, and the same again takes it back. */

@@ -361,6 +361,21 @@
           "default": "auto",
           "markdownDescription": "How deep Ponder's questions go."
         },
+        "ponder.mascot": {
+          "type": "string",
+          "enum": [
+            "animated",
+            "static",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Pip reacts with short animations. They stop if you asked your system or VS Code for less motion.",
+            "Pip changes pose, without moving.",
+            "No Pip."
+          ],
+          "default": "animated",
+          "markdownDescription": "Pip, the owl in Ponder's side panel."
+        },
         "ponder.languages": {
           "type": "array",
           "items": {

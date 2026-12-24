@@ -7,7 +7,8 @@ import { MIN_ANSWERS, ProgressStats, RateKind, rateLabel, Tally } from '../../tu
 import { CATEGORY_TOPIC } from '../../tutor/categories';
 import { SELF_LEVEL_LABEL, SelfLevel } from '../../tutor/learnerProfile';
 import { Pattern } from '../../tutor/patterns';
-import { Pip } from '../Pip';
+import { Pip } from '../pip/Pip';
+import { Mascot } from '../pip/pipState';
 import { FromProgress, SummaryState } from './protocol';
 
 interface Props {
@@ -18,18 +19,20 @@ interface Props {
   patterns: Pattern[];
   /** The summary in words, once asked for. */
   summary?: SummaryState;
+  /** Pip shows in the header unless it's off. */
+  mascot?: Mascot;
   send: (msg: FromProgress) => void;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-export function Progress({ stats, declared, patterns, summary, send }: Props) {
+export function Progress({ stats, declared, patterns, summary, mascot, send }: Props) {
   const o = stats.overall;
   return (
     <div className="progress">
       <header className="ph">
         <span className="brand">
-          <Pip width={18} /> Ponder · Your progress
+          {mascot !== 'off' && <Pip width={18} />} Ponder · Your progress
         </span>
         {o.asked > 0 && <span>{`${plural(o.asked, 'question')} · ${plural(stats.weeks, 'week')}`}</span>}
       </header>
