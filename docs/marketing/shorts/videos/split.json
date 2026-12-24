@@ -1,0 +1,52 @@
+{
+  "id": "split",
+  "duration": 20,
+  "language": "Python",
+  "editors": [
+    {
+      "file": "stats.py",
+      "label": "AI that writes",
+      "done": 3.3,
+      "dim": [4.2, 15.5],
+      "steps": [
+        { "line": 1, "text": "def average(items):", "type": [0, 0] },
+        { "line": 2, "text": "    total = sum(items)", "type": [2.2, 2.2], "accept": 3.3 },
+        { "line": 3, "text": "    return total / len(items)", "type": [2.2, 2.2], "accept": 3.3 }
+      ]
+    },
+    {
+      "file": "stats.py",
+      "label": "AI that asks",
+      "asks": true,
+      "steps": [
+        { "line": 1, "text": "def average(items):", "type": [0, 0] },
+        { "line": 2, "text": "    total = sum(items)", "type": [2.2, 4.1] },
+        { "line": 3, "text": "    return total / len(items)", "type": [4.4, 6.1] },
+        { "line": 2, "text": "    if not items:", "type": [13.5, 14.2] },
+        { "line": 3, "text": "        return None", "type": [14.4, 15.1] }
+      ]
+    }
+  ],
+  "captions": [
+    { "start": 0, "end": 2, "text": "Two kinds of AI.\n*Same function.*" },
+    { "start": 4.2, "end": 7, "text": "One is *done.*\nOne lets you *type.*" },
+    { "start": 7.2, "end": 11, "text": "Then it asks\n*one question.*" },
+    { "start": 13.2, "end": 15.5, "text": "*You* write the fix." },
+    { "start": 15.5, "end": 18, "text": "Which one could\nyou *explain?*" }
+  ],
+  "pip": [
+    { "at": 0, "state": "idle" },
+    { "at": 6.4, "state": "think" },
+    { "at": 7.2, "state": "ask" },
+    { "at": 12, "state": "think" },
+    { "at": 12.3, "state": "yay" },
+    { "at": 13.5, "state": "idle" }
+  ],
+  "question": { "category": "edge_case", "line": 3, "marker": 7, "open": 7.2, "close": 13.1, "text": "What happens if `items` is empty?" },
+  "exchange": [
+    { "kind": "me", "type": [11, 11.9], "at": 12, "text": "it divides by zero!" },
+    { "kind": "ok", "label": "✓ Correct", "at": 12.3, "text": "Exactly. What should it return instead?" }
+  ],
+  "endCard": { "at": 18, "status": "For VS Code" },
+  "cover": { "text": "Writes\nvs. *asks.*", "at": 10 }
+}

@@ -1,0 +1,36 @@
+{
+  "id": "silence",
+  "duration": 20,
+  "file": "names.py",
+  "language": "Python",
+  "layout": "below",
+  "music": false,
+  "loudness": -24,
+  "steps": [
+    { "line": 1, "text": "def initials(name):", "type": [0, 0] },
+    { "line": 2, "text": "    parts = name.split()", "type": [2.3, 4.0] },
+    { "line": 3, "text": "    first = [p[0] for p in parts]", "type": [4.6, 7.0] },
+    { "line": 4, "text": "    return \"\".join(first).upper()", "type": [7.9, 10] },
+    { "line": 5, "text": "", "type": [15.2, 15.2] },
+    { "line": 6, "text": "def greet(name):", "type": [15.6, 17.2] }
+  ],
+  "captions": [
+    { "start": 0, "end": 2, "text": "This AI tutor is about\nto say *nothing.*" },
+    { "start": 13, "end": 15, "text": "Nothing worth asking." },
+    { "start": 15, "end": 18, "text": "*Silence* is a feature." }
+  ],
+  "pip": [
+    { "at": 0, "state": "idle" },
+    { "at": 12, "state": "think", "lean": true },
+    { "at": 13, "state": "idle", "phase": 3.1 }
+  ],
+  "gaze": [
+    { "at": 0, "look": "viewer" },
+    { "at": 2.1, "look": "code" },
+    { "at": 13, "look": "viewer" },
+    { "at": 15.4, "look": "code" }
+  ],
+  "endCard": { "at": 18, "status": "For VS Code" },
+  "cover": { "text": "This AI says\n*nothing.*", "at": 11 },
+  "stills": [6, 10.9, 12.5]
+}
