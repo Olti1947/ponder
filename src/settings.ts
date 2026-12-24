@@ -3,6 +3,7 @@
 import { PROVIDER_IDS, ProviderId } from './llm/vendors';
 import { Category, CATEGORIES, DEFAULT_MUTED, Group, normalizePriority } from './tutor/categories';
 import { DepthSetting, normalizeDepth } from './tutor/depth';
+import { Mascot, normalizeMascot } from './ui/pip/pipState';
 
 export type Preset = 'low' | 'medium' | 'high';
 /** `custom` uses the timing settings the user set; a preset ignores them. */
@@ -41,6 +42,8 @@ export interface PonderSettings {
   categoryPriority: Group[];
   /** How deep questions go (SPEC §10b). */
   depth: DepthSetting;
+  /** Pip the owl: animated, still, or not shown. */
+  mascot: Mascot;
 }
 
 /** `medium` is SPEC §5 and matches the package.json defaults of the timing settings. */
@@ -88,6 +91,7 @@ export function normalizeSettings(raw: {
   mutedCategories?: unknown;
   categoryPriority?: unknown;
   depth?: unknown;
+  mascot?: unknown;
 }): PonderSettings {
   const frequency = FREQUENCIES.includes(raw.frequency as Frequency) ? (raw.frequency as Frequency) : 'medium';
   return {
@@ -105,6 +109,7 @@ export function normalizeSettings(raw: {
     mutedCategories: normalizeMuted(raw.mutedCategories),
     categoryPriority: normalizePriority(raw.categoryPriority),
     depth: normalizeDepth(raw.depth),
+    mascot: normalizeMascot(raw.mascot),
   };
 }
 

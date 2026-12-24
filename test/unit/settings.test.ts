@@ -16,6 +16,7 @@ describe('normalizeSettings', () => {
     mutedCategories: ['performance', 'testing', 'style'],
     categoryPriority: ['bugs', 'depth', 'performance', 'testing', 'advice', 'style'],
     depth: 'auto',
+    mascot: 'animated',
   };
 
   it('uses defaults for missing or invalid values', () => {

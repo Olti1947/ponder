@@ -5,6 +5,7 @@ import { Category, CATEGORIES } from '../../tutor/categories';
 import { SelfLevel } from '../../tutor/learnerProfile';
 import { Pattern } from '../../tutor/patterns';
 import { ProgressStats } from '../../tutor/progressStats';
+import { Mascot } from '../pip/pipState';
 
 /** The summary in words: being written, written (and checked), or not shown. */
 export type SummaryState = { kind: 'busy' } | { kind: 'done'; text: string } | { kind: 'failed'; message: string };
@@ -13,7 +14,7 @@ export type SummaryState = { kind: 'busy' } | { kind: 'done'; text: string } | {
  * `declared`: the level the learner gave, if any. `patterns`: what their results show
  * (`findPatterns`). `summary`: only after they asked, until their results change.
  */
-export type ToProgress = { type: 'stats'; stats: ProgressStats; declared?: SelfLevel; patterns: Pattern[]; summary?: SummaryState };
+export type ToProgress = { type: 'stats'; stats: ProgressStats; declared?: SelfLevel; patterns: Pattern[]; summary?: SummaryState; mascot: Mascot };
 
 export type FromProgress =
   | { type: 'ready' }

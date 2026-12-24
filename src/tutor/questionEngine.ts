@@ -84,6 +84,9 @@ export class QuestionEngine {
   private readonly asked = new vscode.EventEmitter<AskedQuestion>();
   /** Fires for every question that passed validation and still fits the code. */
   readonly onDidAsk = this.asked.event;
+  private readonly thinking = new vscode.EventEmitter<boolean>();
+  /** `true` when the model starts deciding whether to ask, `false` when it is done. */
+  readonly onDidChangeThinking = this.thinking.event;
 
   constructor(
     private readonly log: vscode.LogOutputChannel,
@@ -102,10 +105,16 @@ export class QuestionEngine {
     // One call at a time: a question about one file at a time, and no burst of calls.
     if (this.busy) return 'busy';
     this.busy = true;
+    let started = false;
     try {
-      return await this.run(req, signal, onStart);
+      return await this.run(req, signal, () => {
+        started = true;
+        onStart();
+        this.thinking.fire(true);
+      });
     } finally {
       this.busy = false;
+      if (started) this.thinking.fire(false);
     }
   }
 

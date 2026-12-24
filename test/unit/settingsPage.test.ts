@@ -90,6 +90,7 @@ describe('messages from the settings page', () => {
       { type: 'priority', order: [...GROUPS].reverse() },
       { type: 'depth', depth: 'auto' },
       { type: 'fullSolutions', on: true },
+      { type: 'mascot', mascot: 'off' },
       { type: 'goal', goal: '' },
       { type: 'provider', provider: 'gemini' },
       { type: 'model', provider: 'openai', model: '' },
@@ -114,6 +115,7 @@ describe('messages from the settings page', () => {
       { type: 'priority', order: ['bugs'] },
       { type: 'priority', order: ['bugs', 'bugs', 'bugs', 'bugs', 'bugs', 'bugs'] },
       { type: 'provider', provider: 'mistral' },
+      { type: 'mascot', mascot: 'dancing' },
       { type: 'model', provider: 'openai', model: 'x'.repeat(201) },
       { type: 'baseUrl', url: 'localhost:11434' },
     ]) {
@@ -135,6 +137,12 @@ describe('messages from the settings page', () => {
     expect(writesFor({ type: 'model', provider: 'openai', model: 'c' }, now)[0].value).toEqual({ openai: 'c', gemini: 'b' });
     expect(writesFor({ type: 'model', provider: 'openai', model: '' }, now)[0].value).toEqual({ gemini: 'b' });
     expect(now.models).toEqual({ openai: 'a', gemini: 'b' });
+  });
+
+  it('writes how Pip shows', () => {
+    expect(writesFor({ type: 'mascot', mascot: 'static' }, { mutedCategories: [], models: {} })).toEqual([{ key: 'mascot', value: 'static' }]);
+    expect(props['ponder.mascot'].default).toBe(normalizeSettings({}).mascot);
+    expect(normalizeSettings({ mascot: 'dancing' }).mascot).toBe('animated');
   });
 
   it('writes no setting for the goal or a command', () => {

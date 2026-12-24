@@ -29,9 +29,9 @@ export class ProgressView implements vscode.Disposable {
     this.disposables = [
       store.onDidChange(() => this.update()),
       selfLevel.onDidChange(() => this.update()),
-      // A muted type is no longer offered for muting.
+      // A muted type is no longer offered for muting; Pip can be switched off.
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration(`${SECTION}.mutedCategories`)) this.update();
+        if (e.affectsConfiguration(`${SECTION}.mutedCategories`) || e.affectsConfiguration(`${SECTION}.mascot`)) this.update();
       }),
     ];
   }
@@ -102,6 +102,7 @@ export class ProgressView implements vscode.Disposable {
       stats,
       declared,
       patterns,
+      mascot: readSettings().mascot,
       ...(this.summary ? { summary: this.summary.state } : {}),
     } satisfies ToProgress);
   }

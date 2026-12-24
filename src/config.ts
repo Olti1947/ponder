@@ -20,6 +20,7 @@ export function readSettings(): PonderSettings {
     mutedCategories: cfg.get('mutedCategories'),
     categoryPriority: cfg.get('categoryPriority'),
     depth: cfg.get('depth'),
+    mascot: cfg.get('mascot'),
   });
 }
 

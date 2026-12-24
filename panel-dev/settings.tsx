@@ -78,6 +78,7 @@ const views: [string, Mock, number?][] = [
         categoryPriority: ['depth', 'bugs', 'advice'],
         depth: 'internals',
         allowFullSolutions: true,
+        mascot: 'off',
         provider: 'anthropic',
       },
       available: { storedKeys: new Set(['anthropic', 'gemini']) },
