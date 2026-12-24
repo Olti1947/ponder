@@ -71,7 +71,7 @@ if (mode === 'sound') {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const port = 9420;
+const port = Number(process.env.PORT ?? 9420); // another one to draw two videos at once
 const browser = spawn(process.env.EDGE ?? 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', ['--headless=new', '--disable-gpu', '--allow-file-access-from-files',
   '--no-first-run', `--remote-debugging-port=${port}`, `--user-data-dir=${join(work, 'profile')}`, pathToFileURL(page).href], { stdio: 'ignore' });
 try {

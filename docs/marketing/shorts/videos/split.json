@@ -47,6 +47,6 @@
     { "kind": "me", "type": [11, 11.9], "at": 12, "text": "it divides by zero!" },
     { "kind": "ok", "label": "✓ Correct", "at": 12.3, "text": "Exactly. What should it return instead?" }
   ],
-  "endCard": { "at": 18, "status": "In development" },
+  "endCard": { "at": 18, "status": "For VS Code" },
   "cover": { "text": "Writes\nvs. *asks.*", "at": 10 }
 }
