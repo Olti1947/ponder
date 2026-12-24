@@ -51,14 +51,14 @@ function loudness(file) {
 }
 const ffmpeg = (...args) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
 
-/** Adds the sound to a drawn picture: one fixed gain and a limiter, so nothing pumps, aimed at -14 LUFS. */
+/** Adds the sound to a drawn picture: one fixed gain and a limiter (oversampled, so peaks between samples count too), aimed at -14 LUFS. */
 function finish(picture, a, b) {
   const wav = join(work, 'sound.wav');
   const master = join(work, 'master.wav');
   writeFileSync(wav, soundtrack(video));
   let gain = -14 - loudness(wav);
   for (let pass = 0; pass < 3; pass++) {
-    ffmpeg('-i', wav, '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.84:level=false`, '-ar', '48000', master);
+    ffmpeg('-i', wav, '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.7:level=false`, '-ar', '48000', master);
     gain += -14 - loudness(master); // what the limiter took away
   }
   const file = join(out, a === 0 && b === video.duration ? `ponder-${id}.mp4` : `test-${a}-${b}.mp4`);
@@ -128,7 +128,7 @@ try {
     const picture = join(work, whole ? 'picture.mp4' : 'picture-test.mp4');
     const encoder = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(FPS), '-i', '-',
       '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '17',
-      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', picture], { stdio: ['pipe', 'inherit', 'inherit'] });
+      '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', picture], { stdio: ['pipe', 'inherit', 'inherit'] });
     const closed = once(encoder, 'close');
     const began = Date.now();
     const seen = new Set();

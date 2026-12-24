@@ -32,10 +32,16 @@ export function soundtrack(video) {
     else hiss(at, 0.2, 0.06, 0.05, 0.4);
   }
   if (video.pasted) click(0.02, 0.6);
+  const typed = (text, [a, b]) => {
+    for (let i = 0; i < text.length; i++) click(a + ((b - a) * i) / text.length + noise() * 0.012, 0.3 + 0.06 * noise());
+  };
+  for (const { text, type, accept } of (video.editors ?? [video]).flatMap((e) => e.steps ?? [])) {
+    if (type[1] > type[0]) typed(text.trim(), type);
+    if (accept !== undefined) click(accept, 0.3);
+  }
   for (const m of video.exchange ?? []) {
     if (m.type) {
-      const [a, b] = m.type;
-      for (let i = 0; i < m.text.length; i++) click(a + ((b - a) * i) / m.text.length + noise() * 0.012, 0.3 + 0.06 * noise());
+      typed(m.text, m.type);
       click(m.at, 0.5);
     } else if (m.kind === 'ok') chime(m.at, 0.09);
     else ['A4', 'G4'].forEach((n, i) => tone(m.at + i * 0.14, n, 0.06, 0.2));

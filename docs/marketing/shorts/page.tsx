@@ -1,6 +1,6 @@
 // One short, drawn from the time: window.render(t) always gives the same picture for the same t.
 // The panel is the real React component with its own CSS; Pip is design/pip-animation.html's, unchanged;
-// the editor is design/mockups.html's markup, larger. The video itself is videos/<id>.json.
+// the editors are design/mockups.html's markup, larger. The video itself is videos/<id>.json.
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { Panel } from '@src/ui/panel/Panel';
@@ -16,24 +16,40 @@ import video from '@video';
 
 type Pip = 'idle' | 'think' | 'ask' | 'hint' | 'yay';
 interface Turn { kind: PanelMessage['kind']; label?: string; text: string; at: number; type?: [number, number] }
-interface Video {
-  duration: number;
+/** One line being written. `accept`: grey suggested text until then. */
+interface Step { line: number; text: string; type: [number, number]; accept?: number }
+interface EditorSpec {
   file: string;
+  /** All the code from the start, or how it gets written. */
+  code?: string[];
+  steps?: Step[];
+  label?: string;
+  /** When "Done" shows. */
+  done?: number;
+  dim?: [number, number];
+  /** Ponder's question is in this editor. */
+  asks?: boolean;
+}
+interface Video extends Partial<EditorSpec> {
+  duration: number;
   language: string;
-  code: string[];
+  /** Two editors, one above the other; without it, the video itself describes the only one. */
+  editors?: EditorSpec[];
   /** *stars* are the accent colour. */
   captions: { start: number; end: number; text: string }[];
   pip: { at: number; state: Pip }[];
   /** Lines shown selected, as if just pasted. */
   pasted?: { from: number; to: number; fade: [number, number] };
-  question?: { category: Category; line: number; marker: number; open: number; text: string };
+  question?: { category: Category; line: number; marker: number; open: number; close?: number; text: string };
   exchange?: Turn[];
   highlight?: { at: number; lines: number[] }[];
   endCard: { at: number; status: string };
-  cover: { text: string };
+  cover: { text: string; at?: number };
 }
 const v = video as unknown as Video;
 const q = v.question;
+const split = !!v.editors;
+const editors: EditorSpec[] = v.editors ?? [{ file: v.file!, code: v.code, steps: v.steps, asks: true }];
 
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 const ease = (x: number) => 1 - (1 - clamp(x)) ** 3;
@@ -51,23 +67,40 @@ function paint(line: string): string {
     return cls ? `<span class="${cls}">${esc(all)}</span>` : esc(all);
   });
 }
-function row(line: string, i: number): string {
-  const lead = line.match(/^ */)![0];
-  const asked = q?.line === i + 1;
-  const lens = asked ? `<div class="lens">${codeLensTitle({ category: q.category } as Parameters<typeof codeLensTitle>[0])}</div>` : '';
-  const cursor = i === v.code.length - 1 ? '<u class="cursor"></u>' : '';
-  return `${lens}<div class="ln"><span class="g">${asked ? '<em class="owl">?</em>' : ''}${i + 1}</span><span>${lead}<span class="src">${paint(line.trim())}</span>${cursor}</span></div>`;
+
+interface Line { text: string; ghost: boolean }
+/** The code at a moment, and the line being written. */
+function codeAt(e: EditorSpec, t: number): { lines: Line[]; active: number; typing: boolean } {
+  const lines: Line[] = (e.code ?? []).map((text) => ({ text, ghost: false }));
+  let active = lines.length - 1;
+  let typing = false;
+  for (const { line, text, type: [a, b], accept } of e.steps ?? []) {
+    if (t < a) continue;
+    const lead = text.match(/^ */)![0].length; // the editor indents by itself
+    const n = b > a ? lead + Math.floor((text.length - lead) * clamp((t - a) / (b - a))) : text.length;
+    const ghost = accept !== undefined && t < accept;
+    lines.splice(line - 1, 0, { text: text.slice(0, n), ghost });
+    if (!ghost) active = line - 1;
+    typing = t < b;
+  }
+  return { lines, active, typing };
+}
+function row({ text, ghost }: Line, i: number, asked: boolean, cursor: boolean): string {
+  const lead = text.match(/^ */)![0];
+  const code = text.slice(lead.length);
+  const lens = asked ? `<div class="lens">${codeLensTitle({ category: q!.category } as Parameters<typeof codeLensTitle>[0])}</div>` : '';
+  return `${lens}<div class="ln"><span class="g">${asked ? '<em class="owl">?</em>' : ''}${i + 1}</span><span>${lead}<span class="src${ghost ? ' ghost' : ''}">${ghost ? esc(code) : paint(code)}</span>${cursor ? '<u class="cursor"></u>' : ''}</span></div>`;
 }
 
 document.body.innerHTML = `
-<div id="stage">
+<div id="stage" class="${split ? 'split' : ''}">
   <div id="group">
     <div id="caption"></div>
-    <div id="pip"></div>
-    <div class="win">
-      <div class="titlebar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="tab">${v.file}</span></div>
-      <div class="code">${v.code.map(row).join('')}</div>
-    </div>
+    ${split ? '' : '<div id="pip"></div>'}
+    ${editors.map((e) => `<div class="win">
+      <div class="titlebar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span class="tab">${e.file}</span>${e.label ? `<span class="label${e.asks ? ' asks' : ''}">${e.label}</span>` : ''}</div>
+      <div class="code"></div>${split && e.asks ? '<div id="pip"></div>' : ''}
+    </div>`).join('')}
   </div>
   <div id="panel" class="theme-dark"></div>
   <div id="end">
@@ -78,7 +111,7 @@ document.body.innerHTML = `
   </div>
 </div>`;
 const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s)!;
-const lines = [...document.querySelectorAll<HTMLElement>('.ln')];
+const wins = [...document.querySelectorAll<HTMLElement>('.win')];
 const root = createRoot($('#panel'));
 
 /** Pip in a state, with its CSS animations put at an exact moment. */
@@ -106,23 +139,54 @@ function drawPanel(t: number) {
   const typing = turns.find((m) => m.type && t >= m.type[0] && t < m.at);
   const done = typing ? clamp((t - typing.type![0]) / (typing.type![1] - typing.type![0])) : 0;
   const typed = typing ? typing.text.slice(0, Math.ceil(typing.text.length * done)) : '';
+  const ended = sent.at(-1)?.kind === 'ok';
   const state: PanelState = {
-    status: { kind: 'ready' }, sessionStartedAt: 0, hasQuestion: true, canAnswer: true,
+    status: { kind: 'ready' }, sessionStartedAt: 0, hasQuestion: !ended, canAnswer: !ended, ended: ended ? 'correct' : undefined,
     checking: sent.at(-1)?.kind === 'me', hintsLeft: 3, messages,
   };
   const key = JSON.stringify([state, typed]);
   if (key === drawn) return;
   drawn = key;
   flushSync(() => root.render(<Panel state={state} now={14 * 60_000} send={() => {}} />));
-  const box = $<HTMLTextAreaElement>('#panel textarea');
-  if (box.value !== typed) {
+  const box = document.querySelector<HTMLTextAreaElement>('#panel textarea');
+  if (box && box.value !== typed) {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, typed);
     flushSync(() => box.dispatchEvent(new Event('input', { bubbles: true })));
   }
 }
 
-function render(t: number, cover = false) {
-  const opened = q && !cover ? ease((t - q.open) / 0.45) : 0;
+function drawEditor(e: EditorSpec, el: HTMLElement, t: number, cover: boolean) {
+  const { lines, active, typing } = codeAt(e, t);
+  const waiting = !!q && !!e.asks && (cover || (t >= q.marker && t < (q.close ?? Infinity)));
+  const p = v.pasted;
+  const hasCursor = (e.asks ?? false) || !split;
+  const code = el.querySelector<HTMLElement>('.code')!;
+  const html = lines.map((l, i) => row(l, i, waiting && q!.line === i + 1, hasCursor && i === active)).join('');
+  if (el.dataset.html !== html) {
+    el.dataset.html = html;
+    code.innerHTML = html;
+  }
+  const lens = el.querySelector<HTMLElement>('.lens');
+  if (lens) lens.style.height = `${44 * (cover ? 1 : ease((t - q!.marker) / 0.2))}px`;
+  const lit = cover ? [] : (v.highlight?.filter((h) => t >= h.at).at(-1)?.lines ?? []);
+  const selected = p && !cover ? 1 - clamp((t - p.fade[0]) / (p.fade[1] - p.fade[0])) : 0;
+  el.querySelectorAll<HTMLElement>('.ln').forEach((ln, i) => {
+    const n = i + 1;
+    ln.classList.toggle('hl', waiting && q!.line === n);
+    ln.classList.toggle('lit', lit.includes(n));
+    ln.style.setProperty('--selected', p && n >= p.from && n <= p.to ? String(selected) : '0');
+  });
+  const cursor = el.querySelector<HTMLElement>('.cursor');
+  if (cursor) cursor.style.opacity = !waiting && (typing || Math.floor(t * 2) % 2 === 0) ? '1' : '0';
+  const label = el.querySelector<HTMLElement>('.label');
+  if (label && e.done !== undefined) label.textContent = `${e.label}${t >= e.done && !cover ? ' · Done ✓' : ''}`;
+  if (e.dim && !cover) el.style.opacity = String(1 - 0.55 * ease((t - e.dim[0]) / 0.4) * (1 - ease((t - e.dim[1]) / 0.4)));
+  else el.style.opacity = '1';
+}
+
+function render(at: number, cover = false) {
+  const t = cover ? (v.cover.at ?? 0) : at;
+  const opened = q && !cover ? ease((t - q.open) / 0.45) * (1 - ease((t - (q.close ?? Infinity)) / 0.35)) : 0;
   $('#group').style.transform = `translateY(${280 * (1 - opened)}px)`;
 
   const c = v.captions.find((x) => t >= x.start && t < x.end);
@@ -137,18 +201,7 @@ function render(t: number, cover = false) {
   cap.style.opacity = String(rise);
   cap.style.transform = `translateY(${18 * (1 - rise)}px)`;
 
-  const marked = !!q && (cover || t >= q.marker);
-  if (q) $('.lens').style.height = `${44 * (cover ? 1 : ease((t - q.marker) / 0.2))}px`;
-  const lit = cover ? [] : (v.highlight?.filter((h) => t >= h.at).at(-1)?.lines ?? []);
-  const p = v.pasted;
-  const selected = p && !cover ? 1 - clamp((t - p.fade[0]) / (p.fade[1] - p.fade[0])) : 0;
-  lines.forEach((el, i) => {
-    const n = i + 1;
-    el.classList.toggle('hl', marked && q!.line === n);
-    el.classList.toggle('lit', lit.includes(n));
-    el.style.setProperty('--selected', p && n >= p.from && n <= p.to ? String(selected) : '0');
-  });
-  $('.cursor').style.opacity = !marked && Math.floor(t * 2) % 2 === 0 ? '1' : '0';
+  editors.forEach((e, i) => drawEditor(e, wins[i], t, cover));
 
   const step = v.pip.filter((s) => t >= s.at).at(-1)!;
   pose($('#pip'), cover ? 'ask' : step.state, cover ? 1 : t - step.at);
@@ -168,6 +221,14 @@ function problems(): string[] {
   const c = $('#caption');
   const inner = c.firstElementChild as HTMLElement;
   if (inner.scrollWidth > c.clientWidth || inner.offsetHeight > c.clientHeight) bad.push(`caption too big: ${c.textContent}`);
+  const pip = $('.pip').getBoundingClientRect();
+  for (const e of document.querySelectorAll('.src')) {
+    const r = e.getBoundingClientRect();
+    if (r.right > pip.left + 20 && r.bottom > pip.top && r.top < pip.bottom - 8) bad.push(`Pip covers code: ${e.textContent}`);
+  }
+  const low = Math.max(...wins.map((w) => w.getBoundingClientRect().bottom));
+  const panel = $('#panel').getBoundingClientRect();
+  if ($('#panel').style.opacity === '1' && (low > panel.top || panel.bottom > 1521)) bad.push(`the panel doesn't fit: ${low} to ${panel.top}, ${panel.bottom}`);
   const th = document.querySelector('#panel .thread');
   if (th && th.scrollHeight > th.clientHeight + 1) bad.push(`the panel scrolls: ${th.scrollHeight} > ${th.clientHeight}`);
   return bad;
